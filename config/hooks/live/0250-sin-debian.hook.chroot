@@ -1,0 +1,46 @@
+#!/bin/sh
+# Quita o neutraliza el nombre y los logos de Debian que se ven en el sistema.
+export DEBIAN_FRONTEND=noninteractive
+
+# 1) desktop-base trae fondos, logos y tema de GRUB/Plymouth de Debian
+if dpkg -s desktop-base >/dev/null 2>&1; then
+  QUITAR=$(apt-get -s purge desktop-base 2>/dev/null | awk '/^Remv/{print $2}')
+  if [ "$(echo "$QUITAR" | wc -w)" -le 1 ]; then
+    apt-get purge -y desktop-base || true
+  else
+    find /usr/share/desktop-base -type f \( -name '*.svg' -o -name '*.png' -o -name '*.jpg' -o -name '*.jxl' -o -name '*.webp' \) -delete
+  fi
+fi
+rm -f /usr/share/pixmaps/debian-logo.* /usr/share/pixmaps/debian-security.* 2>/dev/null
+
+# 2) os-release protegido: base-files lo reescribiría como Debian en cada actualización
+dpkg-divert --local --rename --divert /usr/lib/os-release.debian --add /usr/lib/os-release || true
+cat > /usr/lib/os-release <<'EOF'
+PRETTY_NAME="Redno Zero OS 1.0"
+NAME="Redno Zero OS"
+VERSION_ID="1.0"
+VERSION="1.0 (Zero)"
+ID=redno
+ID_LIKE=debian
+HOME_URL="https://github.com/"
+EOF
+ln -sf ../usr/lib/os-release /etc/os-release
+echo "Redno Zero OS 1.0 \\n \\l" > /etc/issue
+echo "Redno Zero OS 1.0" > /etc/issue.net
+echo "Redno Zero OS 1.0 - hecho para jugar." > /etc/motd
+
+# 3) Instalador: quitar lanzador y branding de Debian, y el ID del arranque EFI
+rm -f /usr/share/applications/install-debian.desktop
+rm -rf /etc/calamares/branding/debian /usr/share/calamares/branding/debian
+rm -f /usr/lib/live/config/*calamares* 2>/dev/null
+for f in $(grep -rIl 'Debian' /etc/calamares 2>/dev/null); do
+  sed -i 's/Debian GNU\/Linux/Redno Zero OS/g; s/Debian/Redno Zero OS/g' "$f"
+done
+[ -f /etc/calamares/modules/bootloader.conf ] && \
+  sed -i 's/^efiBootloaderId:.*/efiBootloaderId: "redno"/' /etc/calamares/modules/bootloader.conf
+
+# 4) Lanzadores cuyo nombre incluye "Debian": se ocultan del menú
+for f in $(grep -il '^Name.*Debian' /usr/share/applications/*.desktop 2>/dev/null); do
+  sed -i '0,/^\[Desktop Entry\]/s//[Desktop Entry]\nNoDisplay=true/' "$f"
+done
+exit 0
