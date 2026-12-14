@@ -1,0 +1,33 @@
+name: Construir Redno Zero OS
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    container:
+      image: debian:bookworm
+      options: --privileged
+    steps:
+      - name: Dependencias mínimas
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+      - uses: actions/checkout@v4
+      - name: Construir ISO
+        run: ./build.sh
+      - name: Subir ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: redno-zero-os-iso
+          path: salida/*
+          retention-days: 14
+          compression-level: 0
+      - name: Subir log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.logv
