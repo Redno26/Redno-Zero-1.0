@@ -1,0 +1,60 @@
+#!/bin/sh
+set -e
+# Navegador predeterminado: Firefox
+update-alternatives --set x-www-browser /usr/bin/firefox-esr || true
+update-alternatives --set gnome-www-browser /usr/bin/firefox-esr || true
+mkdir -p /etc/xdg
+cat > /etc/xdg/mimeapps.list <<MIME
+[Default Applications]
+x-scheme-handler/http=firefox-esr.desktop
+x-scheme-handler/https=firefox-esr.desktop
+text/html=firefox-esr.desktop
+application/xhtml+xml=firefox-esr.desktop
+MIME
+
+# Firefox: página de inicio de Redno
+mkdir -p /usr/lib/firefox-esr/distribution
+cat > /usr/lib/firefox-esr/distribution/policies.json <<POL
+{ "policies": {
+    "Homepage": { "URL": "https://duckduckgo.com", "Locked": false, "StartPage": "homepage" },
+    "DisableTelemetry": true,
+    "OverrideFirstRunPage": "",
+    "NoDefaultBookmarks": true
+} }
+POL
+
+# Calamares: usar el branding de Redno
+if [ -f /etc/calamares/settings.conf ]; then
+  sed -i 's/^branding:.*/branding: redno/' /etc/calamares/settings.conf
+fi
+
+# Marca del sistema
+cat > /etc/os-release <<OSR
+PRETTY_NAME="Redno Zero OS 1.0"
+NAME="Redno Zero OS"
+VERSION_ID="1.0"
+VERSION="1.0 (Zero)"
+ID=redno
+ID_LIKE=debian
+HOME_URL="https://github.com/"
+OSR
+echo "Redno Zero OS 1.0 \\n \\l" > /etc/issue
+echo "Redno Zero OS 1.0" > /etc/issue.net
+echo "redno-zero" > /etc/hostname
+
+# Idioma / teclado / zona horaria por defecto
+sed -i 's/^# *es_PE.UTF-8/es_PE.UTF-8/' /etc/locale.gen
+locale-gen || true
+echo 'LANG=es_PE.UTF-8' > /etc/default/locale
+echo 'America/Lima' > /etc/timezone
+ln -sf /usr/share/zoneinfo/America/Lima /etc/localtime
+cat > /etc/default/keyboard <<KBD
+XKBLAYOUT="latam"
+XKBMODEL="pc105"
+KBD
+
+# Permisos de scripts propios
+chmod 755 /usr/local/bin/redno-* /usr/local/sbin/redno-* 2>/dev/null || true
+
+# Interfaz gráfica por defecto
+systemctl set-default graphical.target || true
