@@ -1,0 +1,61 @@
+#!/bin/sh
+# Loader de arranque estilo Windows 11: logo centrado + puntos girando
+set -e
+D=/usr/share/plymouth/themes/redno
+
+cat > $D/redno.plymouth <<'EOF'
+[Plymouth Theme]
+Name=Redno Zero OS
+Description=Arranque de Redno Zero OS
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/redno
+ScriptFile=/usr/share/plymouth/themes/redno/redno.script
+EOF
+
+cat > $D/redno.script <<'EOF'
+Window.SetBackgroundTopColor(0.03, 0.04, 0.08);
+Window.SetBackgroundBottomColor(0.03, 0.04, 0.08);
+
+logo.image = Image("logo.png");
+logo.sprite = Sprite(logo.image);
+cx = Window.GetX() + Window.GetWidth() / 2;
+logo.sprite.SetX(cx - logo.image.GetWidth() / 2);
+logo.sprite.SetY(Window.GetY() + Window.GetHeight() / 2 - logo.image.GetHeight() / 2 - 50);
+logo.sprite.SetZ(10);
+
+dot.image = Image("dot.png");
+N = 8;
+cy = Window.GetY() + Window.GetHeight() / 2 + logo.image.GetHeight() / 2 + 30;
+for (i = 0; i < N; i++) {
+    dots[i] = Sprite(dot.image);
+    a = (i / N) * 2 * 3.14159;
+    dots[i].SetX(cx + 24 * Math.Sin(a) - dot.image.GetWidth() / 2);
+    dots[i].SetY(cy - 24 * Math.Cos(a) - dot.image.GetHeight() / 2);
+    dots[i].SetZ(10);
+}
+
+frame = 0;
+fun refresh() {
+    frame++;
+    step = Math.Int(frame / 3) % N;
+    for (i = 0; i < N; i++) {
+        phase = (step - i + N) % N;
+        dots[i].SetOpacity(0.12 + 0.88 * (1 - phase / N));
+    }
+}
+Plymouth.SetRefreshFunction(refresh);
+EOF
+
+plymouth-set-default-theme redno || true
+update-initramfs -u -k all || true
+
+# GRUB del sistema instalado: nombre y splash
+mkdir -p /etc/default/grub.d
+cat > /etc/default/grub.d/redno.cfg <<'EOF'
+GRUB_DISTRIBUTOR="Redno Zero OS"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"
+GRUB_TIMEOUT=3
+GRUB_BACKGROUND="/usr/share/backgrounds/redno/login.png"
+EOF
