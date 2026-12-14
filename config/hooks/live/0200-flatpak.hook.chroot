@@ -1,0 +1,3 @@
+#!/bin/sh
+# Flathub para Heroic (Epic/GOG), ProtonUp-Qt, etc. (se instalan desde el Hub)
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
