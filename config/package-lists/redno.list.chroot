@@ -44,7 +44,6 @@ gvfs-backends
 udisks2
 mousepad
 ristretto
-network-manager-gnome
 arc-theme
 papirus-icon-theme
 xdg-user-dirs-gtk
@@ -60,9 +59,8 @@ pavucontrol
 alsa-utils
 
 # --- Navegador predeterminado ---
-firefox-esr
-firefox-esr-l10n-es-pe
-firefox-esr-l10n-es-es
+chromium
+chromium-l10n
 
 # --- Videojuegos ---
 mesa-vulkan-drivers
