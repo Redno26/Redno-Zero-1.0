@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""Ajustes de Redno: dock, barra, fondo, escala, ventanas y más, sin comandos."""
+import glob
+import os
+import subprocess
+import sys
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, GLib, Gdk, GdkPixbuf
+
+DEVNULL = subprocess.DEVNULL
+PLANK = "/net/launchpad/plank/docks/dock1/"
+CFG = os.path.expanduser("~/.config/redno")
+
+CSS = b"""
+* { font-family: "Inter", "DejaVu Sans", sans-serif; }
+window { background: #0a0e1d; }
+stacksidebar { background: #0d1326; border-right: 1px solid #172044; }
+stacksidebar row { padding: 10px 14px; margin: 2px 8px; border-radius: 10px; color: #aab6dc;
+                   transition: all 160ms ease-in-out; }
+stacksidebar row:selected { background: #1c2756; color: white; }
+.t1 { color: white; font-size: 20px; font-weight: 800; }
+.t2 { color: #8f9cc4; font-size: 12px; }
+.fila-t { color: white; font-size: 13px; font-weight: 600; }
+.panel { background: #101733; border: 1px solid #1b2757; border-radius: 14px; padding: 10px 14px; }
+button.b { background: #121a38; color: #dbe3ff; border: 1px solid #243063; border-radius: 10px; padding: 7px 16px;
+           transition: all 160ms ease-in-out; }
+button.b:hover { border-color: #d62d35; background: #1a2550; }
+button.mini { background: #121a38; border: 2px solid transparent; border-radius: 10px; padding: 3px; }
+button.mini:hover { border-color: #d62d35; }
+switch { background: #1b2757; border-radius: 14px; }
+switch:checked { background: #d62d35; }
+scale trough { background: #1b2757; border-radius: 4px; min-height: 6px; }
+scale highlight { background: #d62d35; border-radius: 4px; }
+scale slider { background: white; border-radius: 10px; min-width: 16px; min-height: 16px; }
+radiobutton, label { color: #dbe3ff; }
+"""
+
+
+def run(cmd):
+    try:
+        subprocess.Popen(cmd, stdout=DEVNULL, stderr=DEVNULL)
+    except OSError:
+        pass
+
+
+def xq(canal, prop, tipo, valor):
+    subprocess.run(["xfconf-query", "-c", canal, "-p", prop, "-n", "-t", tipo, "-s", str(valor)],
+                   stdout=DEVNULL, stderr=DEVNULL)
+
+
+def xget(canal, prop, defecto=""):
+    try:
+        r = subprocess.run(["xfconf-query", "-c", canal, "-p", prop], capture_output=True, text=True)
+        out = r.stdout.strip()
+        return out if r.returncode == 0 and out else defecto
+    except OSError:
+        return defecto
+
+
+def dw(clave, valor):
+    subprocess.run(["dconf", "write", PLANK + clave, valor], stdout=DEVNULL, stderr=DEVNULL)
+
+
+def dr(clave, defecto):
+    try:
+        r = subprocess.run(["dconf", "read", PLANK + clave], capture_output=True, text=True)
+        out = r.stdout.strip().strip("'")
+        return out if out else defecto
+    except OSError:
+        return defecto
+
+
+class Deb:
+    """Aplica el valor de un control deslizante solo cuando el usuario se detiene."""
+    def __init__(self, fn):
+        self.fn, self.id = fn, None
+
+    def __call__(self, v):
+        if self.id:
+            GLib.source_remove(self.id)
+        self.id = GLib.timeout_add(250, self._go, v)
+
+    def _go(self, v):
+        self.id = None
+        self.fn(v)
+        return False
+
+
+def pagina(titulo, sub):
+    c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+    c.set_margin_top(22); c.set_margin_bottom(18); c.set_margin_start(26); c.set_margin_end(26)
+    a = Gtk.Label(label=titulo, xalign=0); a.get_style_context().add_class("t1")
+    b = Gtk.Label(label=sub, xalign=0); b.get_style_context().add_class("t2")
+    c.pack_start(a, False, False, 0)
+    c.pack_start(b, False, False, 4)
+    return c
+
+
+def fila(titulo, desc, widget):
+    f = Gtk.Box(spacing=12)
+    f.get_style_context().add_class("panel")
+    col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    t = Gtk.Label(label=titulo, xalign=0); t.get_style_context().add_class("fila-t")
+    col.pack_start(t, False, False, 0)
+    if desc:
+        d = Gtk.Label(label=desc, xalign=0); d.get_style_context().add_class("t2")
+        d.set_line_wrap(True)
+        col.pack_start(d, False, False, 0)
+    f.pack_start(col, True, True, 0)
+    widget.set_valign(Gtk.Align.CENTER)
+    f.pack_start(widget, False, False, 0)
+    return f
+
+
+def boton(texto, cmd):
+    b = Gtk.Button(label=texto); b.get_style_context().add_class("b")
+    b.connect("clicked", lambda _b: run(cmd))
+    return b
+
+
+def interruptor(activo, fn):
+    s = Gtk.Switch(); s.set_active(activo)
+    s.connect("state-set", lambda _s, est: fn(est) or False)
+    return s
+
+
+def deslizador(minimo, maximo, valor, fn):
+    s = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, minimo, maximo, 1)
+    s.set_value(valor); s.set_size_request(240, -1); s.set_draw_value(True)
+    d = Deb(fn)
+    s.connect("value-changed", lambda w: d(int(w.get_value())))
+    return s
+
+
+def combo(opciones, activo, fn):
+    c = Gtk.ComboBoxText()
+    for k, t in opciones:
+        c.append(k, t)
+    c.set_active_id(activo)
+    c.connect("changed", lambda w: fn(w.get_active_id()))
+    return c
+
+
+def radios(opciones, activo, fn):
+    caja = Gtk.Box(spacing=12)
+    primero = None
+    for k, t in opciones:
+        r = Gtk.RadioButton.new_with_label_from_widget(primero, t)
+        if primero is None:
+            primero = r
+        r.set_active(k == activo)
+        r.connect("toggled", lambda w, key=k: fn(key) if w.get_active() else None)
+        caja.pack_start(r, False, False, 0)
+    return caja
+
+
+class Ajustes(Gtk.Window):
+    def __init__(self, inicio=None):
+        super().__init__(title="Ajustes de Redno")
+        self.set_default_size(820, 560)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_icon_name("redno-zero")
+        css = Gtk.CssProvider(); css.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        raiz = Gtk.Box()
+        self.add(raiz)
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.set_transition_duration(200)
+        lado = Gtk.StackSidebar(); lado.set_stack(self.stack); lado.set_size_request(190, -1)
+        raiz.pack_start(lado, False, False, 0)
+        raiz.pack_start(self.stack, True, True, 0)
+        for nombre, titulo, fn in (("apariencia", "Apariencia", self.p_apariencia),
+                                   ("fondo", "Fondo de pantalla", self.p_fondo),
+                                   ("dock", "Dock", self.p_dock),
+                                   ("barra", "Barra superior", self.p_barra),
+                                   ("escritorio", "Escritorio", self.p_escritorio),
+                                   ("ventanas", "Ventanas", self.p_ventanas),
+                                   ("rendimiento", "Rendimiento", self.p_rendimiento),
+                                   ("sistema", "Sistema", self.p_sistema)):
+            sw = Gtk.ScrolledWindow()
+            sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            sw.add(fn())
+            self.stack.add_titled(sw, nombre, titulo)
+        if inicio:
+            self.stack.set_visible_child_name(inicio)
+
+    def p_apariencia(self):
+        c = pagina("Apariencia", "Tema y tamaño de la interfaz.")
+        oscuro = xget("xsettings", "/Net/ThemeName", "Arc-Dark").endswith("Dark")
+        c.pack_start(fila("Tema", "Colores de ventanas y aplicaciones.",
+                          radios([("oscuro", "Oscuro"), ("claro", "Claro")], "oscuro" if oscuro else "claro",
+                                 lambda k: run(["redno-tema", k]))), False, False, 0)
+        try:
+            n = int(float(xget("xsettings", "/Gtk/FontName", "Inter 9").split()[-1]))
+        except ValueError:
+            n = 9
+        act = "compacta" if n <= 8 else ("grande" if n >= 11 else "normal")
+        c.pack_start(fila("Tamaño de la interfaz", "Texto, barra e iconos del escritorio.",
+                          radios([("compacta", "Compacta"), ("normal", "Normal"), ("grande", "Grande")], act,
+                                 lambda k: run(["redno-escala", k]))), False, False, 0)
+        c.pack_start(fila("Más opciones", "Fuentes, iconos y colores.",
+                          boton("Abrir apariencia…", ["xfce4-appearance-settings"])), False, False, 0)
+        return c
+
+    def p_fondo(self):
+        c = pagina("Fondo de pantalla", "Elige una imagen o usa la tuya.")
+        flow = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3,
+                           column_spacing=10, row_spacing=10)
+        archivos = []
+        for patron in ("/usr/share/backgrounds/redno/*.jpg", "/usr/share/backgrounds/redno/*.png",
+                       os.path.expanduser("~/.config/redno/fondos/*")):
+            archivos += [f for f in sorted(glob.glob(patron)) if "-4k" not in f and "login" not in f]
+        for f in archivos:
+            self.miniatura(flow, f)
+        c.pack_start(flow, False, False, 0)
+        b = Gtk.Button(label="Elegir otra imagen…"); b.get_style_context().add_class("b")
+        b.set_halign(Gtk.Align.START)
+        b.connect("clicked", self.elegir_imagen)
+        c.pack_start(b, False, False, 6)
+        return c
+
+    def miniatura(self, flow, ruta):
+        try:
+            pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(ruta, 170, 96, True)
+        except Exception:
+            return
+        btn = Gtk.Button(); btn.get_style_context().add_class("mini")
+        btn.add(Gtk.Image.new_from_pixbuf(pb))
+        btn.connect("clicked", lambda _b: self.poner_fondo(ruta))
+        flow.add(btn)
+        flow.show_all()
+
+    def poner_fondo(self, ruta):
+        os.makedirs(CFG, exist_ok=True)
+        with open(os.path.join(CFG, "fondo"), "w") as f:
+            f.write(ruta)
+        run(["redno-set-wallpaper", "0"])
+
+    def elegir_imagen(self, _b):
+        d = Gtk.FileChooserDialog(title="Elige una imagen", parent=self, action=Gtk.FileChooserAction.OPEN)
+        d.add_button("Cancelar", Gtk.ResponseType.CANCEL)
+        d.add_button("Usar como fondo", Gtk.ResponseType.OK)
+        flt = Gtk.FileFilter(); flt.set_name("Imágenes")
+        for pat in ("*.jpg", "*.jpeg", "*.png", "*.webp", "*.bmp"):
+            flt.add_pattern(pat)
+        d.add_filter(flt)
+        if d.run() == Gtk.ResponseType.OK:
+            self.poner_fondo(d.get_filename())
+        d.destroy()
+
+    def p_dock(self):
+        c = pagina("Dock", "La barra de aplicaciones de abajo.")
+        try:
+            tam = int(dr("icon-size", "40"))
+        except ValueError:
+            tam = 40
+        try:
+            zoom = int(dr("zoom-percent", "150"))
+        except ValueError:
+            zoom = 150
+        c.pack_start(fila("Tamaño de los iconos", "En píxeles.",
+                          deslizador(24, 72, tam, lambda v: dw("icon-size", str(v)))), False, False, 0)
+        c.pack_start(fila("Zoom al pasar el mouse", "Los iconos crecen al acercarte.",
+                          interruptor(dr("zoom-enabled", "true") == "true",
+                                      lambda e: dw("zoom-enabled", "true" if e else "false"))), False, False, 0)
+        c.pack_start(fila("Cantidad de zoom", "Porcentaje.",
+                          deslizador(100, 250, zoom, lambda v: dw("zoom-percent", str(v)))), False, False, 0)
+        c.pack_start(fila("Ocultar", "Cuándo se esconde el dock.",
+                          combo([("none", "Nunca"), ("intelligent", "Inteligente"), ("auto", "Automático"),
+                                 ("window-dodge", "Evitar ventanas")], dr("hide-mode", "intelligent"),
+                                lambda k: dw("hide-mode", "'%s'" % k))), False, False, 0)
+        c.pack_start(fila("Posición", "Lado de la pantalla.",
+                          combo([("bottom", "Abajo"), ("left", "Izquierda"), ("right", "Derecha")],
+                                dr("position", "bottom"), lambda k: dw("position", "'%s'" % k))), False, False, 0)
+        c.pack_start(fila("Estilo", "Aspecto del dock.",
+                          combo([("Default", "Cristal oscuro"), ("Transparent", "Transparente"),
+                                 ("Matte", "Mate"), ("Gtk+", "Del tema")], dr("theme", "Default"),
+                                lambda k: dw("theme", "'%s'" % k))), False, False, 0)
+        c.pack_start(fila("Más opciones", "Preferencias completas del dock.",
+                          boton("Abrir…", ["plank", "--preferences"])), False, False, 0)
+        return c
+
+    def p_barra(self):
+        c = pagina("Barra superior", "Menú, reloj y bandeja del sistema.")
+        try:
+            tam = int(xget("xfce4-panel", "/panels/panel-1/size", "28"))
+        except ValueError:
+            tam = 28
+        c.pack_start(fila("Altura", "En píxeles.",
+                          deslizador(20, 48, tam, lambda v: xq("xfce4-panel", "/panels/panel-1/size", "uint", v))), False, False, 0)
+        oculta = xget("xfce4-panel", "/panels/panel-1/autohide-behavior", "0") != "0"
+        c.pack_start(fila("Ocultar automáticamente", "Se esconde cuando no la usas.",
+                          interruptor(oculta, lambda e: xq("xfce4-panel", "/panels/panel-1/autohide-behavior", "uint", 2 if e else 0))), False, False, 0)
+        f24 = "%H" in xget("xfce4-panel", "/plugins/plugin-3/digital-format", "%H")
+        c.pack_start(fila("Reloj", "Formato de la hora.",
+                          radios([("24", "24 horas"), ("12", "12 horas")], "24" if f24 else "12",
+                                 lambda k: xq("xfce4-panel", "/plugins/plugin-3/digital-format", "string",
+                                              "%a %d %b   %H:%M" if k == "24" else "%a %d %b   %I:%M %p"))), False, False, 0)
+        c.pack_start(fila("Más opciones", "Añadir o quitar elementos.",
+                          boton("Editar barra…", ["xfce4-panel", "--preferences"])), False, False, 0)
+        return c
+
+    def p_escritorio(self):
+        c = pagina("Escritorio", "Iconos y fondo del escritorio.")
+        mostrar = xget("xfce4-desktop", "/desktop-icons/style", "2") != "0"
+        c.pack_start(fila("Mostrar iconos", "Oculta todos los iconos del escritorio.",
+                          interruptor(mostrar, lambda e: xq("xfce4-desktop", "/desktop-icons/style", "int", 2 if e else 0))), False, False, 0)
+        try:
+            tam = int(xget("xfce4-desktop", "/desktop-icons/icon-size", "32"))
+        except ValueError:
+            tam = 32
+        c.pack_start(fila("Tamaño de los iconos", "En píxeles.",
+                          deslizador(16, 96, tam, lambda v: xq("xfce4-desktop", "/desktop-icons/icon-size", "uint", v))), False, False, 0)
+        c.pack_start(fila("Más opciones", "Qué iconos mostrar y más.",
+                          boton("Abrir…", ["xfdesktop-settings"])), False, False, 0)
+        return c
+
+    def p_ventanas(self):
+        c = pagina("Ventanas", "Animaciones, botones y efectos.")
+        anim = xget("xsettings", "/Gtk/EnableAnimations", "true") == "true"
+        c.pack_start(fila("Animaciones", "Transiciones suaves en menús y botones.",
+                          interruptor(anim, lambda e: xq("xsettings", "/Gtk/EnableAnimations", "bool", "true" if e else "false"))), False, False, 0)
+        efectos = os.path.exists(os.path.join(CFG, "efectos"))
+        c.pack_start(fila("Efectos extra (experimental)", "Desvanecer ventanas. Si ves fallos, apágalo.",
+                          interruptor(efectos, lambda e: run(["redno-efectos", "on" if e else "off"]))), False, False, 0)
+        bl = xget("xfwm4", "/general/button_layout", "O|HMC")
+        c.pack_start(fila("Botones de la ventana", "Cerrar, minimizar y maximizar.",
+                          radios([("O|HMC", "Derecha (Windows)"), ("CHM|", "Izquierda (Mac)")],
+                                 "CHM|" if bl.startswith("C") else "O|HMC",
+                                 lambda k: xq("xfwm4", "/general/button_layout", "string", k))), False, False, 0)
+        c.pack_start(fila("Más opciones", "Bordes, atajos y comportamiento.",
+                          boton("Abrir ajustes de ventanas…", ["xfwm4-settings"])), False, False, 0)
+        return c
+
+    def p_rendimiento(self):
+        c = pagina("Rendimiento", "Modo juego y controladores.")
+        c.pack_start(fila("Modo juego", "CPU al máximo mientras juegas.",
+                          interruptor(False, lambda e: run(["pkexec", "/usr/local/sbin/redno-perf", "on" if e else "off"]))), False, False, 0)
+        c.pack_start(fila("Drivers NVIDIA", "Instala el driver si tienes GeForce.",
+                          boton("Instalar", ["pkexec", "/usr/local/sbin/redno-nvidia"])), False, False, 0)
+        c.pack_start(fila("Monitor del sistema", "Procesos, CPU y memoria.",
+                          boton("Abrir", ["xfce4-taskmanager"])), False, False, 0)
+        return c
+
+    def p_sistema(self):
+        c = pagina("Sistema", "Pantalla, sonido, red y más.")
+        for t, d, b, cmd in (("Pantalla", "Resolución y monitores.", "Abrir", ["xfce4-display-settings"]),
+                             ("Sonido", "Volumen y dispositivos.", "Abrir", ["pavucontrol"]),
+                             ("Red", "Wi-Fi y conexiones.", "Abrir", ["nm-connection-editor"]),
+                             ("Teclado e idioma", "Distribución y atajos.", "Abrir", ["xfce4-keyboard-settings"]),
+                             ("Energía", "Suspensión y pantalla.", "Abrir", ["xfce4-power-manager-settings"]),
+                             ("Bienvenida y perfil", "Cambia tu nombre y avatar.", "Abrir",
+                              ["sh", "-c", "rm -f ~/.config/redno/perfil.json; /usr/local/bin/redno-welcome"]),
+                             ("Todos los ajustes", "Panel completo de XFCE.", "Abrir", ["xfce4-settings-manager"])):
+            c.pack_start(fila(t, d, boton(b, cmd)), False, False, 0)
+        acerca = Gtk.Label(label="Redno Zero OS 1.0", xalign=0); acerca.get_style_context().add_class("t2")
+        c.pack_start(acerca, False, False, 8)
+        return c
+
+
+if __name__ == "__main__":
+    w = Ajustes(sys.argv[1] if len(sys.argv) > 1 else None)
+    w.connect("destroy", Gtk.main_quit)
+    w.show_all()
+    Gtk.main()
