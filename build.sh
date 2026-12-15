@@ -22,6 +22,28 @@ python3 "$RAIZ/tools/generar-marca.py"
 
 rm -rf "$BUILD" && mkdir -p "$BUILD"
 cp -a "$RAIZ/config" "$BUILD/config"
+
+# Asegura que live-boot y live-config estén presentes (necesarios porque --apt-recommends es false)
+mkdir -p "$BUILD/config/package-lists"
+cat << 'EOF' > "$BUILD/config/package-lists/live-base.list.chroot"
+live-boot
+live-config
+live-config-systemd
+EOF
+
+# Configura autologin en LightDM para entrar directo al escritorio sin pedir contraseña
+mkdir -p "$BUILD/config/hooks/live"
+cat << 'EOF' > "$BUILD/config/hooks/live/0999-autologin.hook.chroot"
+#!/bin/sh
+set -e
+mkdir -p /etc/lightdm/lightdm.conf.d
+cat << 'CONF' > /etc/lightdm/lightdm.conf.d/01-redno-autologin.conf
+[Seat:*]
+autologin-user=redno
+autologin-user-timeout=0
+CONF
+EOF
+
 # Subir archivos por la web de GitHub pierde el permiso de ejecución: se restablece aquí
 chmod +x "$BUILD"/config/hooks/live/* 2>/dev/null || true
 chmod +x "$BUILD"/config/includes.chroot/usr/local/bin/* 2>/dev/null || true
