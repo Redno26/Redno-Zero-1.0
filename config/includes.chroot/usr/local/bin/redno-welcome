@@ -18,7 +18,7 @@ COLORES = [(0.84, 0.18, 0.21), (0.32, 0.58, 0.89), (0.18, 0.63, 0.43),
 CSS = b"""
 * { font-family: "Inter", "DejaVu Sans", sans-serif; }
 window { background: #0a0e1d; }
-.t1 { color: white; font-size: 30px; font-weight: 800; }
+.t1 { color: white; font-size: 26px; font-weight: 800; }
 .t2 { color: #8f9cc4; font-size: 14px; }
 .fila { color: white; font-size: 15px; }
 .fila-d { color: #8f9cc4; font-size: 12px; }
@@ -78,7 +78,7 @@ def abrir_hub():
 class App(Gtk.Window):
     def __init__(self):
         super().__init__(title="Bienvenido a Redno Zero OS")
-        self.set_default_size(900, 600)
+        self.set_default_size(820, 540)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_name("redno-zero")
         css = Gtk.CssProvider(); css.load_from_data(CSS)
