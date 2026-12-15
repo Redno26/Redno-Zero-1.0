@@ -5,11 +5,21 @@ set -e
 # --- 1) Sesión live: sin contraseña (login, sudo y ventanas de administrador) ---
 cat > /usr/local/sbin/redno-live-setup <<'EOF'
 #!/bin/sh
-# Se ejecuta solo en la sesión live, después de que live-config crea el usuario.
-U=$(getent passwd 1000 | cut -d: -f1)
+# Se ejecuta solo en la sesión live, después de live-config.
+# Si live-config no creó el usuario (falta el paquete user-setup), lo crea aquí.
+U=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^username=//p;s/^live-config.username=//p' | head -1)
 [ -n "$U" ] || U=redno
-id "$U" >/dev/null 2>&1 || exit 0
+if ! id "$U" >/dev/null 2>&1; then
+  G=""
+  for g in sudo audio video plugdev netdev cdrom floppy dip bluetooth lpadmin scanner input; do
+    getent group "$g" >/dev/null && G="$G,$g"
+  done
+  useradd -m -u 1000 -s /bin/bash -c "Redno" ${G:+-G "${G#,}"} "$U" 2>/dev/null \
+    || useradd -m -s /bin/bash "$U"
+fi
 passwd -d "$U" >/dev/null 2>&1 || true
+groupadd -f nopasswdlogin
+usermod -aG nopasswdlogin "$U" 2>/dev/null || true
 echo "$U ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/99-redno-live
 chmod 440 /etc/sudoers.d/99-redno-live
 mkdir -p /etc/polkit-1/rules.d
