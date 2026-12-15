@@ -17,7 +17,11 @@ jobs:
         run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates
       - uses: actions/checkout@v4
       - name: Construir ISO
-        run: ./build.sh
+        run: |
+          chmod +x ./build.sh
+          chmod +x config/hooks/live/*.chroot
+          chmod +x config/includes.chroot/usr/local/bin/*
+          ./build.sh
       - name: Subir ISO
         uses: actions/upload-artifact@v4
         with:
@@ -30,4 +34,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: build-log
-          path: build.logv
+          path: build.log
