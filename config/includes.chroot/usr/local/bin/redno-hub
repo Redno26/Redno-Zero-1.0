@@ -1,29 +1,45 @@
 #!/usr/bin/env python3
-"""Redno Hub: panel gráfico de Redno Zero OS. Todo con botones, sin comandos."""
+"""Redno Hub: panel de inicio de Redno Zero OS. Todo con botones, sin comandos."""
+import json
 import os
 import subprocess
 import threading
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, GLib, Gdk
+from gi.repository import Gtk, GLib, Gdk, GdkPixbuf
 
 CSS = b"""
 * { font-family: "Inter", "DejaVu Sans", sans-serif; }
 window { background: #0a0e1d; }
-.titulo { color: white; font-size: 28px; font-weight: 800; }
-.sub { color: #8f9cc4; font-size: 13px; }
-.seccion { color: #ff5a63; font-size: 11px; font-weight: 800; letter-spacing: 3px; }
-button.tarjeta { background: #121a38; color: white; border-radius: 18px; border: 1px solid #1d2a58;
-                 padding: 18px 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
+.side { background: #0d1326; border-right: 1px solid #172044; }
+.marca { color: white; font-size: 15px; font-weight: 800; }
+.nav { background: transparent; }
+.nav row { padding: 9px 14px; margin: 2px 10px; border-radius: 10px; color: #aab6dc; font-size: 12px;
+           transition: all 160ms ease-in-out; }
+.nav row:hover { background: #121a38; color: white; }
+.nav row:selected { background: #1c2756; color: white; font-weight: 700; }
+.titulo { color: white; font-size: 22px; font-weight: 800; }
+.sub { color: #8f9cc4; font-size: 12px; }
+.seccion { color: #ff5a63; font-size: 10px; font-weight: 800; letter-spacing: 3px; }
+.panel { background: #101733; border: 1px solid #1b2757; border-radius: 14px; padding: 12px 14px; }
+.dato { color: #8f9cc4; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+.valor { color: white; font-size: 12px; font-weight: 700; }
+progressbar trough { min-height: 6px; background: #1b2757; border-radius: 3px; }
+progressbar progress { min-height: 6px; background: #d62d35; border-radius: 3px; }
+button.tarjeta { background: #121a38; color: white; border-radius: 14px; border: 1px solid #1d2a58;
+                 padding: 12px 8px; box-shadow: 0 3px 10px rgba(0,0,0,0.30); transition: all 180ms ease-in-out; }
 button.tarjeta:hover { background: #1a2550; border-color: #d62d35; }
-.tarjeta-t { font-weight: 700; font-size: 14px; }
-.tarjeta-d { color: #8f9cc4; font-size: 11px; }
-button.instalar { background: linear-gradient(135deg, #d62d35, #9e1b22); color: white; border-radius: 18px;
-                  border: none; padding: 18px; box-shadow: 0 6px 20px rgba(214,45,53,0.35); }
+.tarjeta-t { font-weight: 700; font-size: 12px; }
+.tarjeta-d { color: #8f9cc4; font-size: 10px; }
+button.instalar { background: linear-gradient(135deg, #d62d35, #9e1b22); color: white; border-radius: 14px;
+                  border: none; padding: 12px; box-shadow: 0 5px 16px rgba(214,45,53,0.35); transition: all 180ms ease-in-out; }
 button.instalar:hover { background: linear-gradient(135deg, #ee3a43, #b5222a); }
-.instalar-t { font-size: 17px; font-weight: 800; }
-.instalar-d { color: #ffd9db; font-size: 12px; }
-textview, textview text { background: #060912; color: #b9c6ff; font-family: monospace; border-radius: 12px; }
+.instalar-t { font-size: 14px; font-weight: 800; }
+.instalar-d { color: #ffd9db; font-size: 11px; }
+expander title { color: #8f9cc4; font-size: 11px; }
+textview, textview text { background: #060912; color: #b9c6ff; font-family: monospace; font-size: 11px; }
+switch { background: #1b2757; border-radius: 14px; }
+switch:checked { background: #d62d35; }
 """
 
 FLATHUB = ["flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
@@ -34,31 +50,41 @@ def flat(app):
     return ["sh", "-c", " ".join(FLATHUB) + " && flatpak install --user -y flathub " + app]
 
 
-# (titulo, descripcion, comando, tipo)  tipo: "abrir" lanza app / "tarea" muestra salida
-ACCIONES = {
-    "JUGAR": [
-        ("Steam", "Tu biblioteca de juegos", ["steam"], "abrir"),
-        ("Lutris", "Juegos de otras tiendas y Windows", ["lutris"], "abrir"),
-        ("Heroic", "Epic Games y GOG (se instala solo)",
-         ["sh", "-c", "flatpak run com.heroicgameslauncher.hgl || (" + " ".join(FLATHUB) +
-          " && flatpak install --user -y flathub com.heroicgameslauncher.hgl && flatpak run com.heroicgameslauncher.hgl)"], "tarea"),
-        ("Navegador", "Firefox", ["firefox-esr"], "abrir"),
-    ],
-    "RENDIMIENTO": [
-        ("Modo juego ON", "CPU al máximo mientras juegas", ["pkexec", "/usr/local/sbin/redno-perf", "on"], "tarea"),
-        ("Modo juego OFF", "Vuelve al ahorro normal", ["pkexec", "/usr/local/sbin/redno-perf", "off"], "tarea"),
-        ("Drivers NVIDIA", "Instala el driver si tienes GeForce", ["pkexec", "/usr/local/sbin/redno-nvidia"], "tarea"),
-        ("ProtonUp-Qt", "Más versiones de Proton para Steam",
-         flat("net.davidotek.pupgui2"), "tarea"),
-    ],
-    "SISTEMA": [
-        ("Tienda de apps", "Instala programas con un clic", ["gnome-software"], "abrir"),
-        ("Actualizar todo", "Mantén el sistema al día", ["pkexec", "/usr/local/sbin/redno-update"], "tarea"),
-        ("Configuración", "Pantalla, sonido, teclado...", ["xfce4-settings-manager"], "abrir"),
-        ("Instalar Redno Zero OS", "Instalar en el disco (solo modo live)",
-         ["sudo", "-E", "calamares"], "abrir"),
-    ],
-}
+HEROIC = ["sh", "-c", "flatpak run com.heroicgameslauncher.hgl || (" + " ".join(FLATHUB) +
+          " && flatpak install --user -y flathub com.heroicgameslauncher.hgl && flatpak run com.heroicgameslauncher.hgl)"]
+BIENVENIDA = ["sh", "-c", "rm -f ~/.config/redno/perfil.json; /usr/local/bin/redno-welcome"]
+
+# (titulo, descripcion, comando, tipo)  tipo: "abrir" lanza una app / "tarea" muestra la salida
+JUEGOS = [
+    ("Steam", "Tu biblioteca de juegos", ["steam"], "abrir"),
+    ("Lutris", "Juegos de otras tiendas y Windows", ["lutris"], "abrir"),
+    ("Heroic", "Epic Games y GOG (se instala solo)", HEROIC, "tarea"),
+    ("ProtonUp-Qt", "Más versiones de Proton para Steam", flat("net.davidotek.pupgui2"), "tarea"),
+    ("Navegador", "Firefox", ["firefox-esr"], "abrir"),
+    ("Tienda de apps", "Instala programas con un clic", ["gnome-software"], "abrir"),
+]
+RENDIMIENTO = [
+    ("Drivers NVIDIA", "Instala el driver si tienes GeForce", ["pkexec", "/usr/local/sbin/redno-nvidia"], "tarea"),
+    ("Monitor del sistema", "Procesos, CPU y memoria", ["xfce4-taskmanager"], "abrir"),
+]
+PERSONALIZAR = [
+    ("Ajustes de Redno", "Dock, barra, fondo, escala y más", ["redno-ajustes"], "abrir"),
+    ("Tema oscuro", "Colores oscuros", ["redno-tema", "oscuro"], "tarea"),
+    ("Tema claro", "Colores claros", ["redno-tema", "claro"], "tarea"),
+    ("Interfaz compacta", "Todo más pequeño", ["redno-escala", "compacta"], "tarea"),
+    ("Interfaz normal", "Tamaño equilibrado", ["redno-escala", "normal"], "tarea"),
+    ("Interfaz grande", "Más cómoda de ver", ["redno-escala", "grande"], "tarea"),
+    ("Dock", "Tamaño, zoom y posición", ["plank", "--preferences"], "abrir"),
+    ("Fondo de pantalla", "Cambia tu fondo", ["redno-ajustes", "fondo"], "abrir"),
+    ("Bienvenida y perfil", "Cambia tu nombre y avatar", BIENVENIDA, "abrir"),
+]
+SISTEMA = [
+    ("Actualizar todo", "Mantén el sistema al día", ["pkexec", "/usr/local/sbin/redno-update"], "tarea"),
+    ("Configuración", "Pantalla, sonido, teclado...", ["xfce4-settings-manager"], "abrir"),
+    ("Instalar Redno Zero OS", "Instalar en el disco (solo modo live)", ["sudo", "-E", "calamares"], "abrir"),
+]
+SECCIONES = [("inicio", "Inicio"), ("juegos", "Juegos"), ("rendimiento", "Rendimiento"),
+             ("personalizar", "Personalizar"), ("sistema", "Sistema")]
 
 
 def es_live():
@@ -70,76 +96,266 @@ def es_live():
 
 def nombre_perfil():
     try:
-        import json
         return json.load(open(os.path.expanduser("~/.config/redno/perfil.json"))).get("nombre", "")
     except Exception:
         return ""
 
 
+def leer_cpu():
+    with open("/proc/stat") as f:
+        v = [int(x) for x in f.readline().split()[1:]]
+    return v[3] + v[4], sum(v)
+
+
+def leer_ram():
+    d = {}
+    with open("/proc/meminfo") as f:
+        for linea in f:
+            k, _, r = linea.partition(":")
+            d[k] = int(r.split()[0])
+    total = d["MemTotal"]
+    return total - d.get("MemAvailable", 0), total
+
+
+def leer_gpu():
+    try:
+        out = subprocess.run(["lspci", "-mm"], capture_output=True, text=True, timeout=5).stdout
+        for linea in out.splitlines():
+            if "VGA" in linea or "3D controller" in linea:
+                import shlex
+                p = shlex.split(linea)
+                return (p[2] + " " + p[3])[:48]
+    except Exception:
+        pass
+    return "No detectada"
+
+
+def gb(kb):
+    return "%.1f GB" % (kb / 1048576.0)
+
+
 class Hub(Gtk.Window):
     def __init__(self):
         super().__init__(title="Redno Hub")
-        self.set_default_size(860, 700)
+        self.set_default_size(860, 560)
+        self.set_position(Gtk.WindowPosition.CENTER)
         self.set_icon_name("redno-zero")
         css = Gtk.CssProvider()
         css.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(
             Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.cpu_prev = None
+        self.barras = {}
 
-        raiz = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        raiz.set_margin_top(22); raiz.set_margin_bottom(18)
-        raiz.set_margin_start(26); raiz.set_margin_end(26)
+        raiz = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         self.add(raiz)
 
-        cab = Gtk.Box(spacing=14)
-        img = Gtk.Image.new_from_icon_name("redno-zero", Gtk.IconSize.DIALOG)
-        img.set_pixel_size(64)
-        cab.pack_start(img, False, False, 0)
-        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        t = Gtk.Label(label="Redno Zero OS", xalign=0); t.get_style_context().add_class("titulo")
-        n = nombre_perfil()
-        s = Gtk.Label(label=("Hola, %s · " % n if n else "") + "Hecho para jugar. Todo con un clic.", xalign=0); s.get_style_context().add_class("sub")
-        col.pack_start(t, False, False, 0); col.pack_start(s, False, False, 0)
-        cab.pack_start(col, True, True, 0)
-        raiz.pack_start(cab, False, False, 0)
+        # --- barra lateral ---
+        lado = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        lado.get_style_context().add_class("side")
+        lado.set_size_request(190, -1)
+        cab = Gtk.Box(spacing=10)
+        cab.set_margin_top(18); cab.set_margin_bottom(14); cab.set_margin_start(16)
+        ic = Gtk.Image.new_from_icon_name("redno-zero", Gtk.IconSize.DIALOG)
+        ic.set_pixel_size(32)
+        t = Gtk.Label(label="Redno Hub"); t.get_style_context().add_class("marca")
+        cab.pack_start(ic, False, False, 0); cab.pack_start(t, False, False, 0)
+        lado.pack_start(cab, False, False, 0)
+        self.nav = Gtk.ListBox()
+        self.nav.get_style_context().add_class("nav")
+        self.nav.set_selection_mode(Gtk.SelectionMode.SINGLE)
+        for nombre, titulo in SECCIONES:
+            fila = Gtk.ListBoxRow()
+            fila.nombre = nombre
+            fila.add(Gtk.Label(label=titulo, xalign=0))
+            self.nav.add(fila)
+        self.nav.connect("row-selected", self.al_navegar)
+        lado.pack_start(self.nav, False, False, 0)
+        raiz.pack_start(lado, False, False, 0)
 
-        if es_live():
-            h = Gtk.Button(); h.get_style_context().add_class("instalar")
-            c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
-            t1 = Gtk.Label(label="Instalar Redno Zero OS en este equipo"); t1.get_style_context().add_class("instalar-t")
-            t2 = Gtk.Label(label="Estás en modo de prueba. Pulsa aquí para instalarlo en tu disco con el asistente."); t2.get_style_context().add_class("instalar-d")
-            c.pack_start(t1, False, False, 0); c.pack_start(t2, False, False, 0)
-            h.add(c)
-            h.connect("clicked", lambda _b: self.ejecutar("Instalador", ["sudo", "-E", "calamares"], "abrir"))
-            raiz.pack_start(h, False, False, 0)
-
-        for nombre, items in ACCIONES.items():
-            sec = Gtk.Label(label=nombre, xalign=0); sec.get_style_context().add_class("seccion")
-            raiz.pack_start(sec, False, False, 0)
-            grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4,
-                               min_children_per_line=2, column_spacing=10, row_spacing=10,
-                               homogeneous=True)
-            for titulo, desc, cmd, tipo in items:
-                grid.add(self.tarjeta(titulo, desc, cmd, tipo))
-            raiz.pack_start(grid, False, False, 0)
+        # --- contenido ---
+        main = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.set_transition_duration(220)
+        self.stack.add_named(self.envolver(self.p_inicio()), "inicio")
+        self.stack.add_named(self.envolver(self.p_lista("Juegos", "Tus lanzadores en un solo lugar.", JUEGOS)), "juegos")
+        self.stack.add_named(self.envolver(self.p_rendimiento()), "rendimiento")
+        self.stack.add_named(self.envolver(self.p_lista("Personalizar", "Haz que Redno Zero OS sea tuyo.", PERSONALIZAR)), "personalizar")
+        self.stack.add_named(self.envolver(self.p_lista("Sistema", "Actualizaciones y ajustes.", SISTEMA)), "sistema")
+        main.pack_start(self.stack, True, True, 0)
 
         self.buf = Gtk.TextBuffer()
         tv = Gtk.TextView(buffer=self.buf, editable=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
         tv.set_left_margin(8); tv.set_top_margin(6)
-        sc = Gtk.ScrolledWindow(); sc.add(tv); sc.set_min_content_height(130)
-        raiz.pack_start(sc, True, True, 0)
-        self.log("Bienvenido a Redno Zero OS. Elige una opción.")
+        sc = Gtk.ScrolledWindow(); sc.add(tv); sc.set_min_content_height(90)
+        self.exp = Gtk.Expander(label="Registro de tareas")
+        self.exp.set_margin_start(20); self.exp.set_margin_end(20); self.exp.set_margin_bottom(10)
+        self.exp.add(sc)
+        main.pack_start(self.exp, False, False, 0)
+        raiz.pack_start(main, True, True, 0)
+
+        self.log("Bienvenido a Redno Zero OS.")
+        self.nav.select_row(self.nav.get_row_at_index(0))
+        self.refresca()
+        GLib.timeout_add_seconds(2, self.refresca)
+
+    # ---------- construcción ----------
+    def envolver(self, contenido):
+        sw = Gtk.ScrolledWindow()
+        sw.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        sw.add(contenido)
+        return sw
+
+    def pagina(self):
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        c.set_margin_top(20); c.set_margin_bottom(14); c.set_margin_start(22); c.set_margin_end(22)
+        return c
+
+    def etiqueta(self, texto, clase):
+        l = Gtk.Label(label=texto, xalign=0)
+        l.get_style_context().add_class(clase)
+        l.set_line_wrap(True)
+        return l
+
+    def cabecera(self, titulo, sub, widget_izq=None):
+        h = Gtk.Box(spacing=14)
+        if widget_izq is not None:
+            h.pack_start(widget_izq, False, False, 0)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        col.pack_start(self.etiqueta(titulo, "titulo"), False, False, 0)
+        col.pack_start(self.etiqueta(sub, "sub"), False, False, 0)
+        h.pack_start(col, True, True, 0)
+        return h
+
+    def tarjetas(self, items):
+        g = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3,
+                        min_children_per_line=2, column_spacing=10, row_spacing=10, homogeneous=True)
+        for titulo, desc, cmd, tipo in items:
+            g.add(self.tarjeta(titulo, desc, cmd, tipo))
+        return g
 
     def tarjeta(self, titulo, desc, cmd, tipo):
         b = Gtk.Button(); b.get_style_context().add_class("tarjeta")
         caja = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         a = Gtk.Label(label=titulo); a.get_style_context().add_class("tarjeta-t")
         d = Gtk.Label(label=desc); d.get_style_context().add_class("tarjeta-d")
-        d.set_line_wrap(True); d.set_justify(Gtk.Justification.CENTER); d.set_max_width_chars(22)
+        d.set_line_wrap(True); d.set_justify(Gtk.Justification.CENTER); d.set_max_width_chars(24)
         caja.pack_start(a, False, False, 0); caja.pack_start(d, False, False, 0)
         b.add(caja)
         b.connect("clicked", lambda _b: self.ejecutar(titulo, cmd, tipo))
         return b
+
+    def p_lista(self, titulo, sub, items):
+        c = self.pagina()
+        c.pack_start(self.cabecera(titulo, sub), False, False, 0)
+        c.pack_start(self.tarjetas(items), False, False, 0)
+        return c
+
+    def dato(self, clave, titulo):
+        caja = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        caja.get_style_context().add_class("panel")
+        caja.pack_start(self.etiqueta(titulo, "dato"), False, False, 0)
+        pb = Gtk.ProgressBar()
+        val = self.etiqueta("…", "valor")
+        caja.pack_start(pb, False, False, 0)
+        caja.pack_start(val, False, False, 0)
+        self.barras[clave] = (pb, val)
+        return caja
+
+    def p_inicio(self):
+        c = self.pagina()
+        avatar = None
+        face = os.path.expanduser("~/.face")
+        try:
+            if os.path.exists(face):
+                avatar = Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(face, 56, 56, True))
+        except Exception:
+            avatar = None
+        if avatar is None:
+            avatar = Gtk.Image.new_from_icon_name("redno-zero", Gtk.IconSize.DIALOG)
+            avatar.set_pixel_size(56)
+        n = nombre_perfil()
+        c.pack_start(self.cabecera("Hola, %s" % n if n else "Bienvenido",
+                                   "Hecho para jugar. Todo con un clic.", avatar), False, False, 0)
+        if es_live():
+            h = Gtk.Button(); h.get_style_context().add_class("instalar")
+            caja = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+            t1 = Gtk.Label(label="Instalar Redno Zero OS en este equipo"); t1.get_style_context().add_class("instalar-t")
+            t2 = Gtk.Label(label="Estás en modo de prueba. Pulsa aquí para instalarlo en tu disco con el asistente.")
+            t2.get_style_context().add_class("instalar-d")
+            caja.pack_start(t1, False, False, 0); caja.pack_start(t2, False, False, 0)
+            h.add(caja)
+            h.connect("clicked", lambda _b: self.ejecutar("Instalador", ["sudo", "-E", "calamares"], "abrir"))
+            c.pack_start(h, False, False, 0)
+        c.pack_start(self.etiqueta("TU EQUIPO", "seccion"), False, False, 0)
+        g = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True)
+        g.attach(self.dato("cpu", "PROCESADOR"), 0, 0, 1, 1)
+        g.attach(self.dato("ram", "MEMORIA"), 1, 0, 1, 1)
+        g.attach(self.dato("disco", "ALMACENAMIENTO"), 2, 0, 1, 1)
+        c.pack_start(g, False, False, 0)
+        gp = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        gp.get_style_context().add_class("panel")
+        gp.pack_start(self.etiqueta("GRÁFICOS", "dato"), False, False, 0)
+        self.gpu = self.etiqueta("…", "valor")
+        gp.pack_start(self.gpu, False, False, 0)
+        c.pack_start(gp, False, False, 0)
+        threading.Thread(target=self._gpu, daemon=True).start()
+        c.pack_start(self.etiqueta("ACCESO RÁPIDO", "seccion"), False, False, 0)
+        c.pack_start(self.tarjetas(JUEGOS[:2] + [JUEGOS[4]]), False, False, 0)
+        return c
+
+    def _gpu(self):
+        GLib.idle_add(self.gpu.set_text, leer_gpu())
+
+    def p_rendimiento(self):
+        c = self.pagina()
+        c.pack_start(self.cabecera("Rendimiento", "Saca el máximo de tu equipo mientras juegas."), False, False, 0)
+        caja = Gtk.Box(spacing=12)
+        caja.get_style_context().add_class("panel")
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        col.pack_start(self.etiqueta("Modo juego", "valor"), False, False, 0)
+        col.pack_start(self.etiqueta("Pone la CPU al máximo mientras juegas. Apágalo para ahorrar energía.", "sub"), False, False, 0)
+        caja.pack_start(col, True, True, 0)
+        self.sw = Gtk.Switch(); self.sw.set_valign(Gtk.Align.CENTER)
+        self.sw.connect("state-set", self.al_modo_juego)
+        caja.pack_start(self.sw, False, False, 0)
+        c.pack_start(caja, False, False, 0)
+        c.pack_start(self.tarjetas(RENDIMIENTO), False, False, 0)
+        return c
+
+    # ---------- eventos ----------
+    def al_navegar(self, _lb, fila):
+        if fila is not None:
+            self.stack.set_visible_child_name(fila.nombre)
+
+    def al_modo_juego(self, _sw, estado):
+        self.ejecutar("Modo juego " + ("ON" if estado else "OFF"),
+                      ["pkexec", "/usr/local/sbin/redno-perf", "on" if estado else "off"], "tarea")
+        return False
+
+    def refresca(self):
+        try:
+            idle, total = leer_cpu()
+            if self.cpu_prev:
+                di, dt = idle - self.cpu_prev[0], total - self.cpu_prev[1]
+                uso = 100.0 * (1 - di / dt) if dt else 0.0
+                pb, val = self.barras["cpu"]
+                pb.set_fraction(max(0.0, min(1.0, uso / 100.0)))
+                val.set_text("%d %% en uso" % uso)
+            self.cpu_prev = (idle, total)
+            usada, tot = leer_ram()
+            pb, val = self.barras["ram"]
+            pb.set_fraction(usada / float(tot)); val.set_text("%s de %s" % (gb(usada), gb(tot)))
+            st = os.statvfs("/")
+            total_d = st.f_blocks * st.f_frsize
+            libre = st.f_bavail * st.f_frsize
+            pb, val = self.barras["disco"]
+            pb.set_fraction(1 - libre / float(total_d))
+            val.set_text("%.1f GB libres" % (libre / 1073741824.0))
+        except Exception:
+            pass
+        return True
 
     def log(self, texto):
         self.buf.insert(self.buf.get_end_iter(), texto + "\n")
@@ -148,11 +364,12 @@ class Hub(Gtk.Window):
         if tipo == "abrir":
             try:
                 subprocess.Popen(cmd)
-                self.log(f"Abriendo {titulo}...")
+                self.log("Abriendo %s..." % titulo)
             except FileNotFoundError:
-                self.log(f"{titulo} no está instalado en este sistema.")
+                self.log("%s no está instalado en este sistema." % titulo)
             return
-        self.log(f"\n== {titulo} ==")
+        self.exp.set_expanded(True)
+        self.log("\n== %s ==" % titulo)
         threading.Thread(target=self._tarea, args=(cmd,), daemon=True).start()
 
     def _tarea(self, cmd):
@@ -161,9 +378,9 @@ class Hub(Gtk.Window):
             for linea in p.stdout:
                 GLib.idle_add(self.log, linea.rstrip())
             p.wait()
-            GLib.idle_add(self.log, "Terminado." if p.returncode == 0 else f"Terminó con error ({p.returncode}).")
+            GLib.idle_add(self.log, "Terminado." if p.returncode == 0 else "Terminó con error (%d)." % p.returncode)
         except Exception as e:
-            GLib.idle_add(self.log, f"Error: {e}")
+            GLib.idle_add(self.log, "Error: %s" % e)
 
 
 if __name__ == "__main__":
