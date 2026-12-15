@@ -1,0 +1,457 @@
+#!/bin/sh
+# Escritorio moderno de Redno: XFCE + picom, LightDM, instalador (Calamares), scripts y lanzadores.
+set -e
+
+mkdir -p "$(dirname /etc/calamares/branding/redno/branding.desc)"
+cat > /etc/calamares/branding/redno/branding.desc <<'REDNO_EOF_0'
+---
+componentName:  redno
+
+welcomeStyleCalamares: true
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 800px,520px
+windowPlacement: center
+
+strings:
+    productName:         Redno Zero OS
+    shortProductName:    Redno Zero
+    version:             1.0
+    shortVersion:        1.0
+    versionedName:       Redno Zero OS 1.0
+    shortVersionedName:  Redno Zero 1.0
+    bootloaderEntryName: Redno Zero OS
+    productUrl:          https://github.com/
+    supportUrl:          https://github.com/
+    knowledgeBaseUrl:    https://github.com/
+    releaseNotesUrl:     https://github.com/
+
+images:
+    productLogo:         "logo.png"
+    productIcon:         "icon.png"
+    productWelcome:      "welcome.png"
+
+slideshow:               "show.qml"
+slideshowAPI: 2
+
+style:
+   sidebarBackground:    "#16224a"
+   sidebarText:          "#FFFFFF"
+   sidebarTextSelect:    "#d62d35"
+   sidebarTextHighlight: "#d62d35"
+REDNO_EOF_0
+
+mkdir -p "$(dirname /etc/calamares/branding/redno/show.qml)"
+cat > /etc/calamares/branding/redno/show.qml <<'REDNO_EOF_1'
+import QtQuick 2.0;
+import calamares.slideshow 1.0;
+
+Presentation {
+    id: presentation
+    Timer { interval: 8000; running: true; repeat: true; onTriggered: presentation.goToNextSlide() }
+
+    Slide {
+        Rectangle { anchors.fill: parent; color: "#16224a" }
+        Text {
+            anchors.centerIn: parent
+            horizontalAlignment: Text.AlignHCenter
+            color: "white"; font.pixelSize: 26
+            text: "Instalando Redno Zero OS\n\nHecho para jugar. Fácil de usar."
+        }
+    }
+    Slide {
+        Rectangle { anchors.fill: parent; color: "#16224a" }
+        Text {
+            anchors.centerIn: parent
+            horizontalAlignment: Text.AlignHCenter
+            color: "white"; font.pixelSize: 24
+            text: "Steam, Lutris y Wine listos desde el primer inicio.\nTodo se maneja con el Redno Hub, sin comandos."
+        }
+    }
+}
+REDNO_EOF_1
+
+mkdir -p "$(dirname /etc/lightdm/lightdm-gtk-greeter.conf)"
+cat > /etc/lightdm/lightdm-gtk-greeter.conf <<'REDNO_EOF_2'
+[greeter]
+background=/usr/share/backgrounds/redno/login.png
+theme-name=Arc-Dark
+icon-theme-name=Papirus-Dark
+font-name=DejaVu Sans 11
+position=50%,center
+default-user-image=/usr/share/pixmaps/redno-logo.png
+indicators=~host;~spacer;~clock;~spacer;~language;~session;~a11y;~power
+REDNO_EOF_2
+
+mkdir -p "$(dirname /etc/lightdm/lightdm.conf.d/10-redno.conf)"
+cat > /etc/lightdm/lightdm.conf.d/10-redno.conf <<'REDNO_EOF_3'
+[Seat:*]
+greeter-session=lightdm-gtk-greeter
+user-session=xfce
+REDNO_EOF_3
+
+mkdir -p "$(dirname /etc/security/limits.d/99-redno-gaming.conf)"
+cat > /etc/security/limits.d/99-redno-gaming.conf <<'REDNO_EOF_4'
+*  hard  nofile  1048576
+*  soft  nofile  1048576
+REDNO_EOF_4
+
+mkdir -p "$(dirname /etc/skel/.config/autostart/picom.desktop)"
+cat > /etc/skel/.config/autostart/picom.desktop <<'REDNO_EOF_5'
+[Desktop Entry]
+Type=Application
+Name=Compositor
+Exec=sh -c "picom --config $HOME/.config/picom/picom.conf || picom --backend xrender --config $HOME/.config/picom/picom.conf"
+NoDisplay=true
+REDNO_EOF_5
+
+mkdir -p "$(dirname /etc/skel/.config/autostart/polkit-gnome.desktop)"
+cat > /etc/skel/.config/autostart/polkit-gnome.desktop <<'REDNO_EOF_6'
+[Desktop Entry]
+Type=Application
+Name=PolicyKit
+Exec=/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1
+NoDisplay=true
+REDNO_EOF_6
+
+mkdir -p "$(dirname /etc/skel/.config/autostart/redno-hub.desktop)"
+cat > /etc/skel/.config/autostart/redno-hub.desktop <<'REDNO_EOF_7'
+[Desktop Entry]
+Type=Application
+Name=Redno Hub
+Exec=/usr/local/bin/redno-hub
+X-GNOME-Autostart-enabled=true
+REDNO_EOF_7
+
+mkdir -p "$(dirname /etc/skel/.config/autostart/redno-wallpaper.desktop)"
+cat > /etc/skel/.config/autostart/redno-wallpaper.desktop <<'REDNO_EOF_8'
+[Desktop Entry]
+Type=Application
+Name=Redno Wallpaper
+Exec=/usr/local/bin/redno-set-wallpaper
+X-GNOME-Autostart-enabled=true
+NoDisplay=true
+REDNO_EOF_8
+
+mkdir -p "$(dirname /etc/skel/.config/picom/picom.conf)"
+cat > /etc/skel/.config/picom/picom.conf <<'REDNO_EOF_9'
+backend = "glx";
+vsync = true;
+corner-radius = 12;
+rounded-corners-exclude = [ "window_type = 'dock'", "window_type = 'desktop'" ];
+shadow = true;
+shadow-radius = 20;
+shadow-opacity = 0.35;
+shadow-offset-x = -14;
+shadow-offset-y = -14;
+shadow-exclude = [ "window_type = 'dock'", "window_type = 'desktop'", "_GTK_FRAME_EXTENTS@:c" ];
+fading = true;
+fade-in-step = 0.06;
+fade-out-step = 0.06;
+detect-client-opacity = true;
+REDNO_EOF_9
+
+mkdir -p "$(dirname /etc/skel/.config/xfce4/panel/launcher-2/redno-hub.desktop)"
+cat > /etc/skel/.config/xfce4/panel/launcher-2/redno-hub.desktop <<'REDNO_EOF_10'
+[Desktop Entry]
+Type=Application
+Name=Redno Hub
+Exec=/usr/local/bin/redno-hub
+Icon=redno-zero
+REDNO_EOF_10
+
+mkdir -p "$(dirname /etc/skel/.config/xfce4/panel/launcher-3/steam.desktop)"
+cat > /etc/skel/.config/xfce4/panel/launcher-3/steam.desktop <<'REDNO_EOF_11'
+[Desktop Entry]
+Type=Application
+Name=Steam
+Exec=steam
+Icon=steam
+REDNO_EOF_11
+
+mkdir -p "$(dirname /etc/skel/.config/xfce4/panel/launcher-4/firefox.desktop)"
+cat > /etc/skel/.config/xfce4/panel/launcher-4/firefox.desktop <<'REDNO_EOF_12'
+[Desktop Entry]
+Type=Application
+Name=Navegador
+Exec=firefox-esr
+Icon=firefox-esr
+REDNO_EOF_12
+
+mkdir -p "$(dirname /etc/skel/.config/xfce4/panel/launcher-5/thunar.desktop)"
+cat > /etc/skel/.config/xfce4/panel/launcher-5/thunar.desktop <<'REDNO_EOF_13'
+[Desktop Entry]
+Type=Application
+Name=Archivos
+Exec=thunar
+Icon=system-file-manager
+REDNO_EOF_13
+
+mkdir -p "$(dirname /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml)"
+cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml <<'REDNO_EOF_14'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-desktop" version="1.0">
+  <property name="desktop-icons" type="empty">
+    <property name="style" type="int" value="2"/>
+    <property name="icon-size" type="uint" value="56"/>
+  </property>
+</channel>
+REDNO_EOF_14
+
+mkdir -p "$(dirname /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml)"
+cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml <<'REDNO_EOF_15'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-panel" version="1.0">
+  <property name="configver" type="int" value="2"/>
+  <property name="panels" type="array">
+    <value type="int" value="1"/>
+    <property name="panel-1" type="empty">
+      <property name="position" type="string" value="p=8;x=0;y=0"/>
+      <property name="length" type="uint" value="100"/>
+      <property name="position-locked" type="bool" value="true"/>
+      <property name="size" type="uint" value="50"/>
+      <property name="icon-size" type="uint" value="30"/>
+      <property name="background-style" type="uint" value="1"/>
+      <property name="background-rgba" type="array">
+        <value type="double" value="0.04"/>
+        <value type="double" value="0.06"/>
+        <value type="double" value="0.13"/>
+        <value type="double" value="0.92"/>
+      </property>
+      <property name="plugin-ids" type="array">
+        <value type="int" value="10"/>
+        <value type="int" value="11"/>
+        <value type="int" value="1"/>
+        <value type="int" value="2"/>
+        <value type="int" value="3"/>
+        <value type="int" value="4"/>
+        <value type="int" value="5"/>
+        <value type="int" value="6"/>
+        <value type="int" value="12"/>
+        <value type="int" value="8"/>
+        <value type="int" value="9"/>
+      </property>
+    </property>
+  </property>
+  <property name="plugins" type="empty">
+    <property name="plugin-10" type="string" value="clock">
+      <property name="digital-format" type="string" value="%H:%M  %d/%m/%Y"/>
+    </property>
+    <property name="plugin-11" type="string" value="separator">
+      <property name="expand" type="bool" value="true"/>
+      <property name="style" type="uint" value="0"/>
+    </property>
+    <property name="plugin-1" type="string" value="whiskermenu">
+      <property name="button-icon" type="string" value="redno-zero"/>
+      <property name="show-button-title" type="bool" value="false"/>
+    </property>
+    <property name="plugin-2" type="string" value="launcher">
+      <property name="items" type="array"><value type="string" value="redno-hub.desktop"/></property>
+    </property>
+    <property name="plugin-3" type="string" value="launcher">
+      <property name="items" type="array"><value type="string" value="steam.desktop"/></property>
+    </property>
+    <property name="plugin-4" type="string" value="launcher">
+      <property name="items" type="array"><value type="string" value="firefox.desktop"/></property>
+    </property>
+    <property name="plugin-5" type="string" value="launcher">
+      <property name="items" type="array"><value type="string" value="thunar.desktop"/></property>
+    </property>
+    <property name="plugin-6" type="string" value="tasklist">
+      <property name="show-labels" type="bool" value="false"/>
+      <property name="flat-buttons" type="bool" value="true"/>
+      <property name="expand" type="bool" value="false"/>
+    </property>
+    <property name="plugin-12" type="string" value="separator">
+      <property name="expand" type="bool" value="true"/>
+      <property name="style" type="uint" value="0"/>
+    </property>
+    <property name="plugin-8" type="string" value="systray"/>
+    <property name="plugin-9" type="string" value="pulseaudio"/>
+  </property>
+</channel>
+REDNO_EOF_15
+
+mkdir -p "$(dirname /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml)"
+cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-power-manager.xml <<'REDNO_EOF_16'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfce4-power-manager" version="1.0">
+  <property name="xfce4-power-manager" type="empty">
+    <property name="dpms-enabled" type="bool" value="false"/>
+    <property name="blank-on-ac" type="int" value="0"/>
+    <property name="lock-screen-suspend-hibernate" type="bool" value="false"/>
+  </property>
+</channel>
+REDNO_EOF_16
+
+mkdir -p "$(dirname /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml)"
+cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml <<'REDNO_EOF_17'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfwm4" version="1.0">
+  <property name="general" type="empty">
+    <property name="theme" type="string" value="Arc-Dark"/>
+    <property name="use_compositing" type="bool" value="false"/>
+    <property name="button_layout" type="string" value="O|HMC"/>
+    <property name="title_alignment" type="string" value="center"/>
+  </property>
+</channel>
+REDNO_EOF_17
+
+mkdir -p "$(dirname /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml)"
+cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml <<'REDNO_EOF_18'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xsettings" version="1.0">
+  <property name="Net" type="empty">
+    <property name="ThemeName" type="string" value="Arc-Dark"/>
+    <property name="IconThemeName" type="string" value="Papirus-Dark"/>
+  </property>
+  <property name="Gtk" type="empty">
+    <property name="FontName" type="string" value="Inter 10"/>
+    <property name="CursorThemeName" type="string" value="Adwaita"/>
+  </property>
+</channel>
+REDNO_EOF_18
+
+mkdir -p "$(dirname /etc/skel/Desktop/firefox.desktop)"
+cat > /etc/skel/Desktop/firefox.desktop <<'REDNO_EOF_19'
+[Desktop Entry]
+Type=Application
+Name=Navegador
+Exec=firefox-esr
+Icon=firefox-esr
+Terminal=false
+REDNO_EOF_19
+chmod 755 /etc/skel/Desktop/firefox.desktop
+
+mkdir -p "$(dirname /etc/skel/Desktop/instalar-redno.desktop)"
+cat > /etc/skel/Desktop/instalar-redno.desktop <<'REDNO_EOF_20'
+[Desktop Entry]
+Type=Application
+Name=Instalar Redno Zero OS
+Comment=Instala el sistema en tu disco
+Exec=sudo -E calamares
+Icon=redno-zero
+Terminal=false
+REDNO_EOF_20
+chmod 755 /etc/skel/Desktop/instalar-redno.desktop
+
+mkdir -p "$(dirname /etc/skel/Desktop/redno-hub.desktop)"
+cat > /etc/skel/Desktop/redno-hub.desktop <<'REDNO_EOF_21'
+[Desktop Entry]
+Type=Application
+Name=Redno Hub
+Comment=Juegos, rendimiento y sistema con un clic
+Exec=/usr/local/bin/redno-hub
+Icon=redno-zero
+Categories=Game;System;Settings;
+Terminal=false
+REDNO_EOF_21
+chmod 755 /etc/skel/Desktop/redno-hub.desktop
+
+mkdir -p "$(dirname /etc/skel/Desktop/steam.desktop)"
+cat > /etc/skel/Desktop/steam.desktop <<'REDNO_EOF_22'
+[Desktop Entry]
+Type=Application
+Name=Steam
+Exec=steam
+Icon=steam
+Terminal=false
+REDNO_EOF_22
+chmod 755 /etc/skel/Desktop/steam.desktop
+
+mkdir -p "$(dirname /etc/sysctl.d/99-redno-gaming.conf)"
+cat > /etc/sysctl.d/99-redno-gaming.conf <<'REDNO_EOF_23'
+# Necesario para muchos juegos (Proton / Star Citizen, etc.)
+vm.max_map_count = 2147483642
+vm.swappiness = 10
+REDNO_EOF_23
+
+mkdir -p "$(dirname /usr/local/bin/redno-set-wallpaper)"
+cat > /usr/local/bin/redno-set-wallpaper <<'REDNO_EOF_24'
+#!/bin/sh
+# XFCE guarda el fondo por nombre de monitor real: se detecta con xrandr
+IMG=/usr/share/backgrounds/redno/wallpaper.png
+sleep 2
+for M in $(xrandr --query 2>/dev/null | awk '/ connected/{print $1}') ; do
+  for WS in 0 1 2 3; do
+    P="/backdrop/screen0/monitor${M}/workspace${WS}"
+    xfconf-query -c xfce4-desktop -p "$P/last-image" -n -t string -s "$IMG" 2>/dev/null || \
+      xfconf-query -c xfce4-desktop -p "$P/last-image" -s "$IMG"
+    xfconf-query -c xfce4-desktop -p "$P/image-style" -n -t int -s 5 2>/dev/null || \
+      xfconf-query -c xfce4-desktop -p "$P/image-style" -s 5
+  done
+done
+# Cubre también nombres genéricos ya existentes
+for P in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'last-image$'); do
+  xfconf-query -c xfce4-desktop -p "$P" -s "$IMG"
+done
+REDNO_EOF_24
+chmod 755 /usr/local/bin/redno-set-wallpaper
+
+mkdir -p "$(dirname /usr/local/sbin/redno-nvidia)"
+cat > /usr/local/sbin/redno-nvidia <<'REDNO_EOF_25'
+#!/bin/sh
+export DEBIAN_FRONTEND=noninteractive
+echo ">> Instalando drivers NVIDIA (puede tardar unos minutos)..."
+apt-get update
+apt-get install -y linux-headers-amd64 nvidia-driver firmware-misc-nonfree nvidia-vulkan-icd libnvidia-glcore:i386 2>/dev/null \
+  || apt-get install -y linux-headers-amd64 nvidia-driver firmware-misc-nonfree
+echo ">> Listo. Reinicia el equipo para activar el driver."
+REDNO_EOF_25
+chmod 755 /usr/local/sbin/redno-nvidia
+
+mkdir -p "$(dirname /usr/local/sbin/redno-perf)"
+cat > /usr/local/sbin/redno-perf <<'REDNO_EOF_26'
+#!/bin/sh
+# Uso: redno-perf on|off
+MODO="$1"
+case "$MODO" in
+  on)  GOV=performance ;;
+  off) GOV=schedutil ;;
+  *) echo "uso: redno-perf on|off"; exit 1 ;;
+esac
+for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+  [ -w "$f" ] && { echo "$GOV" > "$f" 2>/dev/null || echo powersave > "$f" 2>/dev/null; }
+done
+echo ">> Modo de CPU: $GOV"
+REDNO_EOF_26
+chmod 755 /usr/local/sbin/redno-perf
+
+mkdir -p "$(dirname /usr/local/sbin/redno-update)"
+cat > /usr/local/sbin/redno-update <<'REDNO_EOF_27'
+#!/bin/sh
+export DEBIAN_FRONTEND=noninteractive
+echo ">> Buscando actualizaciones..."
+apt-get update && apt-get -y -o Dpkg::Options::=--force-confold full-upgrade && apt-get -y autoremove
+echo ">> Listo."
+REDNO_EOF_27
+chmod 755 /usr/local/sbin/redno-update
+
+mkdir -p "$(dirname /usr/share/applications/redno-hub.desktop)"
+cat > /usr/share/applications/redno-hub.desktop <<'REDNO_EOF_28'
+[Desktop Entry]
+Type=Application
+Name=Redno Hub
+Comment=Juegos, rendimiento y sistema con un clic
+Exec=/usr/local/bin/redno-hub
+Icon=redno-zero
+Categories=Game;System;Settings;
+Terminal=false
+REDNO_EOF_28
+
+mkdir -p "$(dirname /usr/share/applications/redno-install.desktop)"
+cat > /usr/share/applications/redno-install.desktop <<'REDNO_EOF_29'
+[Desktop Entry]
+Type=Application
+Name=Instalar Redno Zero OS
+Comment=Instala el sistema en tu disco
+Exec=sudo -E calamares
+Icon=redno-zero
+Categories=System;
+Terminal=false
+REDNO_EOF_29
+
+chmod 755 /usr/local/bin/redno-hub 2>/dev/null || true
+chmod -R a+rX /etc/skel
+gtk-update-icon-cache -f /usr/share/icons/hicolor 2>/dev/null || true
+echo "Escritorio Redno configurado."
