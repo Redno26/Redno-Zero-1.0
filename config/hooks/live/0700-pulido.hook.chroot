@@ -1,1 +1,198 @@
+#!/bin/sh
+# Pulido: sin duplicado de ventanas ni lag, interfaz más pequeña, bordes suaves y todo personalizable.
+set -e
 
+# --- Compositor estable: se quita picom del arranque (era la causa de ventanas duplicadas) ---
+rm -f /etc/skel/.config/autostart/picom.desktop
+
+mkdir -p "$(dirname /usr/local/bin/redno-tema)"
+cat > /usr/local/bin/redno-tema <<'REDNO_P_7_EOF'
+#!/bin/sh
+# Uso: redno-tema oscuro|claro
+case "$1" in
+  oscuro) T=Arc-Dark; I=Papirus-Dark ;;
+  claro)  T=Arc;      I=Papirus ;;
+  *) echo "uso: redno-tema oscuro|claro"; exit 1 ;;
+esac
+xfconf-query -c xsettings -p /Net/ThemeName -n -t string -s "$T"
+xfconf-query -c xsettings -p /Net/IconThemeName -n -t string -s "$I"
+xfconf-query -c xfwm4 -p /general/theme -n -t string -s "$T"
+echo ">> Tema $1 aplicado."
+REDNO_P_7_EOF
+chmod 755 /usr/local/bin/redno-tema
+
+mkdir -p "$(dirname /usr/local/bin/redno-escala)"
+cat > /usr/local/bin/redno-escala <<'REDNO_P_8_EOF'
+#!/bin/sh
+# Uso: redno-escala compacta|normal|grande
+case "$1" in
+  compacta) F=8;  P=34; I=20; D=32 ;;
+  normal)   F=9;  P=40; I=24; D=40 ;;
+  grande)   F=11; P=48; I=30; D=52 ;;
+  *) echo "uso: redno-escala compacta|normal|grande"; exit 1 ;;
+esac
+xfconf-query -c xsettings -p /Gtk/FontName -n -t string -s "Inter $F"
+xfconf-query -c xfce4-panel -p /panels/panel-1/size -n -t uint -s $P
+xfconf-query -c xfce4-panel -p /panels/panel-1/icon-size -n -t uint -s $I
+xfconf-query -c xfce4-desktop -p /desktop-icons/icon-size -n -t uint -s $D
+echo ">> Interfaz $1 aplicada."
+REDNO_P_8_EOF
+chmod 755 /usr/local/bin/redno-escala
+
+mkdir -p "$(dirname /usr/local/bin/redno-efectos)"
+cat > /usr/local/bin/redno-efectos <<'REDNO_P_9_EOF'
+#!/bin/sh
+# Uso: redno-efectos on|off|start
+# on  = efectos extra con picom (desvanecer ventanas). off = compositor estable de XFCE (recomendado).
+CONF="$HOME/.config/picom/picom.conf"
+FLAG="$HOME/.config/redno/efectos"
+comp() { xfconf-query -c xfwm4 -p /general/use_compositing -n -t bool -s "$1"; }
+case "$1" in
+  on)
+    mkdir -p "$(dirname "$FLAG")"; touch "$FLAG"
+    comp false; pkill -x picom 2>/dev/null; sleep 0.4
+    picom --config "$CONF" -b && echo ">> Efectos extra activados (experimental)." ;;
+  off)
+    rm -f "$FLAG"; pkill -x picom 2>/dev/null; comp true
+    echo ">> Efectos extra desactivados. Compositor estable de XFCE." ;;
+  start)
+    [ -f "$FLAG" ] && { comp false; pkill -x picom 2>/dev/null; picom --config "$CONF" -b; } ;;
+  *) echo "uso: redno-efectos on|off|start"; exit 1 ;;
+esac
+REDNO_P_9_EOF
+chmod 755 /usr/local/bin/redno-efectos
+
+mkdir -p "$(dirname /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml)"
+cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml <<'REDNO_P_10_EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xsettings" version="1.0">
+  <property name="Net" type="empty">
+    <property name="ThemeName" type="string" value="Arc-Dark"/>
+    <property name="IconThemeName" type="string" value="Papirus-Dark"/>
+    <property name="EnableEventSounds" type="bool" value="false"/>
+    <property name="EnableInputFeedbackSounds" type="bool" value="false"/>
+  </property>
+  <property name="Xft" type="empty">
+    <property name="Antialias" type="int" value="1"/>
+    <property name="Hinting" type="int" value="1"/>
+    <property name="HintStyle" type="string" value="hintslight"/>
+    <property name="RGBA" type="string" value="none"/>
+    <property name="DPI" type="int" value="96"/>
+  </property>
+  <property name="Gtk" type="empty">
+    <property name="FontName" type="string" value="Inter 9"/>
+    <property name="MonospaceFontName" type="string" value="DejaVu Sans Mono 9"/>
+    <property name="CursorThemeName" type="string" value="Adwaita"/>
+    <property name="CursorThemeSize" type="int" value="24"/>
+    <property name="EnableAnimations" type="bool" value="true"/>
+  </property>
+</channel>
+REDNO_P_10_EOF
+
+mkdir -p "$(dirname /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml)"
+cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml <<'REDNO_P_11_EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<channel name="xfwm4" version="1.0">
+  <property name="general" type="empty">
+    <property name="theme" type="string" value="Arc-Dark"/>
+    <property name="title_font" type="string" value="Inter Bold 9"/>
+    <property name="title_alignment" type="string" value="center"/>
+    <property name="button_layout" type="string" value="O|HMC"/>
+    <property name="use_compositing" type="bool" value="true"/>
+    <property name="vblank_mode" type="string" value="auto"/>
+    <property name="unredirect_overlays" type="bool" value="true"/>
+    <property name="box_move" type="bool" value="false"/>
+    <property name="box_resize" type="bool" value="false"/>
+    <property name="show_dock_shadow" type="bool" value="false"/>
+    <property name="show_frame_shadow" type="bool" value="true"/>
+    <property name="show_popup_shadow" type="bool" value="false"/>
+    <property name="shadow_opacity" type="int" value="45"/>
+    <property name="snap_to_border" type="bool" value="true"/>
+    <property name="snap_to_windows" type="bool" value="false"/>
+    <property name="double_click_action" type="string" value="maximize"/>
+    <property name="zoom_desktop" type="bool" value="false"/>
+  </property>
+</channel>
+REDNO_P_11_EOF
+
+mkdir -p "$(dirname /etc/skel/.config/picom/picom.conf)"
+cat > /etc/skel/.config/picom/picom.conf <<'REDNO_P_12_EOF'
+# Efectos extra opcionales (se activan desde Redno Hub > Personalizar)
+backend = "xrender";
+vsync = false;
+use-damage = false;
+fading = true;
+fade-in-step = 0.07;
+fade-out-step = 0.07;
+fade-delta = 8;
+shadow = false;
+corner-radius = 10;
+rounded-corners-exclude = [ "window_type = 'dock'", "window_type = 'desktop'" ];
+detect-client-opacity = true;
+REDNO_P_12_EOF
+
+mkdir -p "$(dirname /etc/skel/.config/gtk-3.0/settings.ini)"
+cat > /etc/skel/.config/gtk-3.0/settings.ini <<'REDNO_P_13_EOF'
+[Settings]
+gtk-enable-animations=true
+gtk-cursor-theme-size=24
+gtk-xft-antialias=1
+gtk-xft-hinting=1
+gtk-xft-hintstyle=hintslight
+gtk-xft-rgba=none
+REDNO_P_13_EOF
+
+mkdir -p "$(dirname /etc/skel/.config/gtk-3.0/gtk.css)"
+cat > /etc/skel/.config/gtk-3.0/gtk.css <<'REDNO_P_14_EOF'
+/* Bordes suaves y redondeados + transiciones */
+button, entry, spinbutton { border-radius: 8px; }
+menu, .menu, .popup, popover, tooltip { border-radius: 10px; }
+menuitem { border-radius: 6px; margin: 1px 4px; }
+window.csd, decoration { border-radius: 12px; }
+scrollbar slider { border-radius: 6px; min-width: 6px; min-height: 6px; }
+button, menuitem, entry, tab { transition: all 160ms ease-in-out; }
+REDNO_P_14_EOF
+
+mkdir -p "$(dirname /etc/skel/.config/autostart/redno-efectos.desktop)"
+cat > /etc/skel/.config/autostart/redno-efectos.desktop <<'REDNO_P_15_EOF'
+[Desktop Entry]
+Type=Application
+Name=Redno Efectos
+Exec=/usr/local/bin/redno-efectos start
+NoDisplay=true
+REDNO_P_15_EOF
+
+mkdir -p "$(dirname /etc/skel/.config/autostart/gnome-software-service.desktop)"
+cat > /etc/skel/.config/autostart/gnome-software-service.desktop <<'REDNO_P_16_EOF'
+[Desktop Entry]
+Type=Application
+Name=GNOME Software
+Hidden=true
+REDNO_P_16_EOF
+
+mkdir -p "$(dirname /etc/fonts/local.conf)"
+cat > /etc/fonts/local.conf <<'REDNO_P_17_EOF'
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <match target="font">
+    <edit name="antialias" mode="assign"><bool>true</bool></edit>
+    <edit name="hinting" mode="assign"><bool>true</bool></edit>
+    <edit name="hintstyle" mode="assign"><const>hintslight</const></edit>
+    <edit name="rgba" mode="assign"><const>none</const></edit>
+    <edit name="lcdfilter" mode="assign"><const>lcddefault</const></edit>
+  </match>
+  <alias><family>sans-serif</family><prefer><family>Inter</family></prefer></alias>
+</fontconfig>
+REDNO_P_17_EOF
+
+# --- Tamaños más pequeños y panel desbloqueado para personalizarlo ---
+sed -i 's/name="size" type="uint" value="50"/name="size" type="uint" value="40"/; s/name="icon-size" type="uint" value="30"/name="icon-size" type="uint" value="24"/; s/name="position-locked" type="bool" value="true"/name="position-locked" type="bool" value="false"/' /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+sed -i 's/name="icon-size" type="uint" value="56"/name="icon-size" type="uint" value="40"/' /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml
+
+# --- Menos carga al arrancar: sin actualizaciones automáticas en segundo plano ---
+systemctl mask apt-daily.timer apt-daily-upgrade.timer man-db.timer 2>/dev/null || true
+
+chmod -R a+rX /etc/skel
+fc-cache -f 2>/dev/null || true
+echo "Pulido aplicado."
