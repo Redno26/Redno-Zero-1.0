@@ -8,7 +8,7 @@ import io
 import os
 import sys
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INC = os.path.join(RAIZ, "config", "includes.chroot")
@@ -80,6 +80,14 @@ def fondo(w, h):
     return im
 
 
+def cargar_fondo(w, h):
+    """Usa branding/fondo.jpg (cubriendo la pantalla); si no existe, el degradado de Redno."""
+    f = os.path.join(RAIZ, "branding", "fondo.jpg")
+    if os.path.exists(f):
+        return ImageOps.fit(Image.open(f).convert("RGB"), (w, h), Image.LANCZOS).convert("RGBA")
+    return fondo(w, h)
+
+
 def pegar_centro(base, objeto, dy=0):
     base.alpha_composite(objeto, ((base.width - objeto.width) // 2,
                                   (base.height - objeto.height) // 2 + dy))
@@ -118,8 +126,13 @@ def main():
         d.text(((w - tw) / 2, (h + card.height) // 2 - int(h * 0.04) + int(h * 0.035)), txt, font=f, fill=(255, 255, 255, 255))
         bg.convert("RGB").save(ruta("usr", "share", "backgrounds", "redno", nombre))
 
+    # --- Fondo de escritorio por defecto: el de branding/fondo.jpg ---
+    if os.path.exists(os.path.join(RAIZ, "branding", "fondo.jpg")):
+        cargar_fondo(1920, 1080).convert("RGB").save(
+            ruta("usr", "share", "backgrounds", "redno", "fondo.jpg"), quality=93)
+
     # --- Fondo de LightDM ---
-    bg = fondo(1920, 1080)
+    bg = cargar_fondo(1920, 1080)
     pegar_centro(bg, tarjeta(logo.resize((380, 380), Image.LANCZOS), 40, 24), dy=-250)
     bg.convert("RGB").save(ruta("usr", "share", "backgrounds", "redno", "login.png"))
 
@@ -134,9 +147,9 @@ def main():
     # --- Plymouth (loader de arranque estilo Windows 11) ---
     pl = os.path.join("usr", "share", "plymouth", "themes", "redno")
     icono(logo, 200).save(ruta(pl, "logo.png"))
-    pt = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-    ImageDraw.Draw(pt).ellipse((20, 20, 44, 44), fill=(255, 255, 255, 255))
-    pt.filter(ImageFilter.GaussianBlur(0.8)).save(ruta(pl, "dot.png"))
+    pt = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    ImageDraw.Draw(pt).ellipse((8, 8, 120, 120), fill=(255, 255, 255, 255))
+    pt.resize((32, 32), Image.LANCZOS).save(ruta(pl, "dot.png"))
 
     # --- Calamares ---
     cal = os.path.join("etc", "calamares", "branding", "redno")
@@ -154,7 +167,7 @@ def marca_arranque(carpeta):
     banner = recortar(Image.open(os.path.join(RAIZ, "branding", "banner.jpg")).convert("RGB"), 0.03)
 
     def splash(w, h):
-        bg = fondo(w, h)
+        bg = cargar_fondo(w, h)
         bw = int(w * 0.6)
         ban = banner.resize((bw, int(bw * banner.height / banner.width)), Image.LANCZOS)
         pegar_centro(bg, tarjeta(ban, int(w * 0.02), int(w * 0.015)), dy=-int(h * 0.12))
