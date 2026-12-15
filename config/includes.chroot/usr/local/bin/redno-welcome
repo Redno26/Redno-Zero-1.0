@@ -1,1 +1,229 @@
+#!/usr/bin/env python3
+"""Redno Bienvenida: presentación y creación de perfil (primer inicio)."""
+import datetime
+import json
+import os
+import subprocess
+import sys
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk
+import cairo
 
+PERFIL = os.path.expanduser("~/.config/redno/perfil.json")
+FACE = os.path.expanduser("~/.face")
+COLORES = [(0.84, 0.18, 0.21), (0.32, 0.58, 0.89), (0.18, 0.63, 0.43),
+           (0.55, 0.35, 0.78), (0.94, 0.55, 0.16), (0.86, 0.31, 0.59)]
+
+CSS = b"""
+* { font-family: "Inter", "DejaVu Sans", sans-serif; }
+window { background: #0a0e1d; }
+.t1 { color: white; font-size: 30px; font-weight: 800; }
+.t2 { color: #8f9cc4; font-size: 14px; }
+.fila { color: white; font-size: 15px; }
+.fila-d { color: #8f9cc4; font-size: 12px; }
+entry { background: #121a38; color: white; border: 1px solid #243063; border-radius: 12px; padding: 10px 14px; font-size: 16px; }
+button.p { background: linear-gradient(135deg, #d62d35, #9e1b22); color: white; border: none; border-radius: 14px; padding: 10px 28px; font-weight: 700; font-size: 14px; }
+button.p:disabled { background: #2a3158; color: #6c78a6; }
+button.s { background: #121a38; color: #cfd8ff; border: 1px solid #243063; border-radius: 14px; padding: 10px 22px; font-size: 14px; }
+button.l { background: none; border: none; color: #8f9cc4; font-size: 12px; }
+"""
+
+
+def es_live():
+    try:
+        return os.path.exists("/run/live/medium") or "boot=live" in open("/proc/cmdline").read()
+    except OSError:
+        return False
+
+
+def iniciales(nombre):
+    p = nombre.split()
+    if not p:
+        return "?"
+    return (p[0][0] + (p[1][0] if len(p) > 1 else "")).upper()
+
+
+def dibujar(c, tam, nombre, color):
+    c.arc(tam / 2, tam / 2, tam / 2, 0, 6.2832)
+    c.set_source_rgb(*color)
+    c.fill()
+    c.select_font_face("Inter", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    c.set_font_size(tam * 0.42)
+    txt = iniciales(nombre)
+    e = c.text_extents(txt)
+    c.set_source_rgb(1, 1, 1)
+    c.move_to(tam / 2 - e.width / 2 - e.x_bearing, tam / 2 - e.height / 2 - e.y_bearing)
+    c.show_text(txt)
+
+
+def guardar(nombre, color, omitido=False):
+    os.makedirs(os.path.dirname(PERFIL), exist_ok=True)
+    with open(PERFIL, "w") as f:
+        json.dump({"nombre": nombre, "color": color, "omitido": omitido,
+                   "creado": datetime.datetime.now().isoformat(timespec="seconds")}, f)
+    if nombre:
+        s = cairo.ImageSurface(cairo.FORMAT_ARGB32, 256, 256)
+        dibujar(cairo.Context(s), 256, nombre, COLORES[color])
+        s.write_to_png(FACE)
+
+
+def abrir_hub():
+    try:
+        subprocess.Popen(["/usr/local/bin/redno-hub"])
+    except OSError:
+        pass
+
+
+class App(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Bienvenido a Redno Zero OS")
+        self.set_default_size(900, 600)
+        self.set_position(Gtk.WindowPosition.CENTER)
+        self.set_icon_name("redno-zero")
+        css = Gtk.CssProvider(); css.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.color, self.nombre, self.idx, self.terminado = 0, "", 0, False
+
+        raiz = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.add(raiz)
+        omitir = Gtk.Button(label="Omitir"); omitir.get_style_context().add_class("l")
+        omitir.set_halign(Gtk.Align.END); omitir.connect("clicked", self.omitir)
+        raiz.pack_start(omitir, False, False, 8)
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+        self.stack.set_transition_duration(300)
+        raiz.pack_start(self.stack, True, True, 0)
+        for i, p in enumerate((self.p_bienvenida(), self.p_presentacion(), self.p_perfil(), self.p_listo())):
+            self.stack.add_named(p, str(i))
+
+        barra = Gtk.Box(spacing=12)
+        barra.set_margin_start(30); barra.set_margin_end(30); barra.set_margin_bottom(24)
+        self.atras = Gtk.Button(label="Atrás"); self.atras.get_style_context().add_class("s")
+        self.atras.connect("clicked", lambda _b: self.ir(self.idx - 1))
+        self.sig = Gtk.Button(label="Comenzar"); self.sig.get_style_context().add_class("p")
+        self.sig.connect("clicked", self.siguiente)
+        self.pasos = Gtk.Label(label="●○○○")
+        self.pasos.get_style_context().add_class("t2")
+        barra.pack_start(self.atras, False, False, 0)
+        barra.set_center_widget(self.pasos)
+        barra.pack_end(self.sig, False, False, 0)
+        raiz.pack_start(barra, False, False, 0)
+        self.connect("destroy", self.al_cerrar)
+        self.ir(0)
+
+    def titulo(self, t, s):
+        a = Gtk.Label(label=t); a.get_style_context().add_class("t1")
+        b = Gtk.Label(label=s); b.get_style_context().add_class("t2")
+        b.set_line_wrap(True); b.set_justify(Gtk.Justification.CENTER)
+        return a, b
+
+    def pagina(self):
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        c.set_valign(Gtk.Align.CENTER); c.set_halign(Gtk.Align.CENTER)
+        return c
+
+    def p_bienvenida(self):
+        c = self.pagina()
+        img = Gtk.Image.new_from_icon_name("redno-zero", Gtk.IconSize.DIALOG); img.set_pixel_size(150)
+        t, s = self.titulo("Bienvenido a Redno Zero OS", "Hecho para jugar. Fácil de usar.")
+        for w in (img, t, s):
+            c.pack_start(w, False, False, 0)
+        return c
+
+    def p_presentacion(self):
+        c = self.pagina()
+        t, s = self.titulo("Todo listo para jugar", "Así es Redno Zero OS")
+        c.pack_start(t, False, False, 0); c.pack_start(s, False, False, 8)
+        for tit, des in (("🎮  Juegos desde el primer minuto", "Steam, Lutris y Wine ya vienen instalados."),
+                         ("🧩  Redno Hub", "Todo con botones: juegos, rendimiento y actualizaciones, sin comandos."),
+                         ("⚡  Modo juego", "Un clic para poner tu PC al máximo mientras juegas."),
+                         ("🌐  Navegador incluido", "Firefox listo para usar.")):
+            f = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            a = Gtk.Label(label=tit, xalign=0); a.get_style_context().add_class("fila")
+            b = Gtk.Label(label=des, xalign=0); b.get_style_context().add_class("fila-d")
+            f.pack_start(a, False, False, 0); f.pack_start(b, False, False, 0)
+            c.pack_start(f, False, False, 6)
+        return c
+
+    def p_perfil(self):
+        c = self.pagina()
+        t, s = self.titulo("Crea tu perfil", "Elige tu nombre y el color de tu avatar.")
+        c.pack_start(t, False, False, 0); c.pack_start(s, False, False, 0)
+        self.area = Gtk.DrawingArea(); self.area.set_size_request(140, 140)
+        self.area.set_halign(Gtk.Align.CENTER)
+        self.area.connect("draw", lambda w, cr: dibujar(cr, 140, self.nombre, COLORES[self.color]) or False)
+        c.pack_start(self.area, False, False, 6)
+        self.entrada = Gtk.Entry(); self.entrada.set_placeholder_text("Tu nombre o apodo")
+        self.entrada.set_max_length(24); self.entrada.set_width_chars(26)
+        self.entrada.connect("changed", self.cambia_nombre)
+        self.entrada.connect("activate", self.siguiente)
+        c.pack_start(self.entrada, False, False, 0)
+        fila = Gtk.Box(spacing=10); fila.set_halign(Gtk.Align.CENTER)
+        for i, col in enumerate(COLORES):
+            b = Gtk.Button(); b.set_size_request(44, 44)
+            p = Gtk.CssProvider()
+            p.load_from_data(("button{background:rgb(%d,%d,%d);border-radius:22px;border:none;}"
+                              % tuple(int(x * 255) for x in col)).encode())
+            b.get_style_context().add_provider(p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            b.connect("clicked", self.elige, i)
+            fila.pack_start(b, False, False, 0)
+        c.pack_start(fila, False, False, 4)
+        return c
+
+    def p_listo(self):
+        c = self.pagina()
+        self.t_listo, self.s_listo = self.titulo("¡Listo!", "Tu perfil está creado. Ya puedes empezar a jugar.")
+        c.pack_start(self.t_listo, False, False, 0); c.pack_start(self.s_listo, False, False, 0)
+        return c
+
+    def cambia_nombre(self, e):
+        self.nombre = e.get_text().strip()
+        self.area.queue_draw()
+        self.sig.set_sensitive(bool(self.nombre) if self.idx == 2 else True)
+
+    def elige(self, _b, i):
+        self.color = i
+        self.area.queue_draw()
+
+    def ir(self, i):
+        self.idx = max(0, min(3, i))
+        self.stack.set_visible_child_name(str(self.idx))
+        self.atras.set_visible(0 < self.idx < 3)
+        self.pasos.set_text("".join("●" if k == self.idx else "○" for k in range(4)))
+        self.sig.set_label(("Comenzar", "Siguiente", "Crear perfil", "Abrir Redno Hub")[self.idx])
+        self.sig.set_sensitive(bool(self.nombre) if self.idx == 2 else True)
+
+    def siguiente(self, *_a):
+        if self.idx == 2:
+            if not self.nombre:
+                return
+            guardar(self.nombre, self.color)
+            self.terminado = True
+            self.t_listo.set_text("¡Listo, %s!" % self.nombre)
+            self.ir(3)
+        elif self.idx == 3:
+            abrir_hub(); self.hub = True
+            self.destroy()
+        else:
+            self.ir(self.idx + 1)
+
+    def omitir(self, _b):
+        self.destroy()
+
+    def al_cerrar(self, _w):
+        if not self.terminado:
+            guardar("", 0, omitido=True)
+        if es_live() and not getattr(self, "hub", False):
+            abrir_hub()
+        Gtk.main_quit()
+
+
+if __name__ == "__main__":
+    if os.path.exists(PERFIL):
+        if es_live():
+            abrir_hub()
+        sys.exit(0)
+    App().show_all()
+    Gtk.main()
