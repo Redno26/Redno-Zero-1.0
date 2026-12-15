@@ -41,18 +41,8 @@ live-config
 live-config-systemd
 EOF
 
-# Configura autologin en LightDM para entrar directo al escritorio sin pedir contraseña
-mkdir -p "$BUILD/config/hooks/live"
-cat << 'EOF' > "$BUILD/config/hooks/live/0999-autologin.hook.chroot"
-#!/bin/sh
-set -e
-mkdir -p /etc/lightdm/lightdm.conf.d
-cat << 'CONF' > /etc/lightdm/lightdm.conf.d/01-redno-autologin.conf
-[Seat:*]
-autologin-user=redno
-autologin-user-timeout=0
-CONF
-EOF
+# La sesión live (autologin y sin contraseña) la configura el hook 0600-sin-contrasena.hook.chroot,
+# solo cuando se arranca desde la ISO. Así el sistema instalado no hereda un autologin de "redno".
 
 # Subir archivos por la web de GitHub pierde el permiso de ejecución: se restablece aquí
 chmod +x "$BUILD"/config/hooks/live/* 2>/dev/null || true
