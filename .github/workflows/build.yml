@@ -18,6 +18,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Construir ISO
         run: |
+          mkdir -p tools
+          cp .github/workflows/tools/generar-marca.py tools/
           chmod +x ./build.sh
           chmod +x config/hooks/live/*.chroot
           chmod +x config/includes.chroot/usr/local/bin/*
@@ -35,3 +37,4 @@ jobs:
         with:
           name: build-log
           path: build.log
+
