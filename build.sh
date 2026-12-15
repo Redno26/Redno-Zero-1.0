@@ -4,7 +4,17 @@
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "$0")" && pwd)"
-BUILD="${BUILD_DIR:-/tmp/redno-build}"
+# Usar un directorio dentro de $RAIZ evita el cuello de botella de OverlayFS en Docker
+BUILD="${BUILD_DIR:-$RAIZ/.tmp-build}"
+
+# Garantiza que los montajes y archivos temporales se limpien incluso si el script falla
+limpiar() {
+  if [ -d "$BUILD" ]; then
+    umount -lf "$BUILD/chroot/proc" "$BUILD/chroot/sys" "$BUILD/chroot/dev/pts" "$BUILD/chroot/dev" 2>/dev/null || true
+    rm -rf "$BUILD"
+  fi
+}
+trap limpiar EXIT
 
 apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -88,4 +98,9 @@ echo ">> Buscando restos de Debian..."
 mkdir -p "$RAIZ/salida"
 mv -v "$BUILD"/*.iso "$RAIZ/salida/redno-zero-os-1.0-amd64.iso"
 ( cd "$RAIZ/salida" && sha256sum redno-zero-os-1.0-amd64.iso > redno-zero-os-1.0-amd64.iso.sha256 )
+
+# Volver a $RAIZ y limpiar temporales antes de cerrar el contenedor
+cd "$RAIZ"
+limpiar
+
 echo "Listo: $RAIZ/salida/redno-zero-os-1.0-amd64.iso"
