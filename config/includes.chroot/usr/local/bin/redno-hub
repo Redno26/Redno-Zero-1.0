@@ -68,6 +68,14 @@ def es_live():
         return False
 
 
+def nombre_perfil():
+    try:
+        import json
+        return json.load(open(os.path.expanduser("~/.config/redno/perfil.json"))).get("nombre", "")
+    except Exception:
+        return ""
+
+
 class Hub(Gtk.Window):
     def __init__(self):
         super().__init__(title="Redno Hub")
@@ -89,7 +97,8 @@ class Hub(Gtk.Window):
         cab.pack_start(img, False, False, 0)
         col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         t = Gtk.Label(label="Redno Zero OS", xalign=0); t.get_style_context().add_class("titulo")
-        s = Gtk.Label(label="Hecho para jugar. Todo con un clic.", xalign=0); s.get_style_context().add_class("sub")
+        n = nombre_perfil()
+        s = Gtk.Label(label=("Hola, %s · " % n if n else "") + "Hecho para jugar. Todo con un clic.", xalign=0); s.get_style_context().add_class("sub")
         col.pack_start(t, False, False, 0); col.pack_start(s, False, False, 0)
         cab.pack_start(col, True, True, 0)
         raiz.pack_start(cab, False, False, 0)
