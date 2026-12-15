@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Redno Hub: panel gráfico de Redno Zero OS. Todo con botones, sin comandos."""
+import os
+import subprocess
+import threading
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, GLib, Gdk
+
+CSS = b"""
+* { font-family: "Inter", "DejaVu Sans", sans-serif; }
+window { background: #0a0e1d; }
+.titulo { color: white; font-size: 28px; font-weight: 800; }
+.sub { color: #8f9cc4; font-size: 13px; }
+.seccion { color: #ff5a63; font-size: 11px; font-weight: 800; letter-spacing: 3px; }
+button.tarjeta { background: #121a38; color: white; border-radius: 18px; border: 1px solid #1d2a58;
+                 padding: 18px 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
+button.tarjeta:hover { background: #1a2550; border-color: #d62d35; }
+.tarjeta-t { font-weight: 700; font-size: 14px; }
+.tarjeta-d { color: #8f9cc4; font-size: 11px; }
+button.instalar { background: linear-gradient(135deg, #d62d35, #9e1b22); color: white; border-radius: 18px;
+                  border: none; padding: 18px; box-shadow: 0 6px 20px rgba(214,45,53,0.35); }
+button.instalar:hover { background: linear-gradient(135deg, #ee3a43, #b5222a); }
+.instalar-t { font-size: 17px; font-weight: 800; }
+.instalar-d { color: #ffd9db; font-size: 12px; }
+textview, textview text { background: #060912; color: #b9c6ff; font-family: monospace; border-radius: 12px; }
+"""
+
+FLATHUB = ["flatpak", "remote-add", "--user", "--if-not-exists", "flathub",
+           "https://dl.flathub.org/repo/flathub.flatpakrepo"]
+
+
+def flat(app):
+    return ["sh", "-c", " ".join(FLATHUB) + " && flatpak install --user -y flathub " + app]
+
+
+# (titulo, descripcion, comando, tipo)  tipo: "abrir" lanza app / "tarea" muestra salida
+ACCIONES = {
+    "JUGAR": [
+        ("Steam", "Tu biblioteca de juegos", ["steam"], "abrir"),
+        ("Lutris", "Juegos de otras tiendas y Windows", ["lutris"], "abrir"),
+        ("Heroic", "Epic Games y GOG (se instala solo)",
+         ["sh", "-c", "flatpak run com.heroicgameslauncher.hgl || (" + " ".join(FLATHUB) +
+          " && flatpak install --user -y flathub com.heroicgameslauncher.hgl && flatpak run com.heroicgameslauncher.hgl)"], "tarea"),
+        ("Navegador", "Firefox", ["firefox-esr"], "abrir"),
+    ],
+    "RENDIMIENTO": [
+        ("Modo juego ON", "CPU al máximo mientras juegas", ["pkexec", "/usr/local/sbin/redno-perf", "on"], "tarea"),
+        ("Modo juego OFF", "Vuelve al ahorro normal", ["pkexec", "/usr/local/sbin/redno-perf", "off"], "tarea"),
+        ("Drivers NVIDIA", "Instala el driver si tienes GeForce", ["pkexec", "/usr/local/sbin/redno-nvidia"], "tarea"),
+        ("ProtonUp-Qt", "Más versiones de Proton para Steam",
+         flat("net.davidotek.pupgui2"), "tarea"),
+    ],
+    "SISTEMA": [
+        ("Tienda de apps", "Instala programas con un clic", ["gnome-software"], "abrir"),
+        ("Actualizar todo", "Mantén el sistema al día", ["pkexec", "/usr/local/sbin/redno-update"], "tarea"),
+        ("Configuración", "Pantalla, sonido, teclado...", ["xfce4-settings-manager"], "abrir"),
+        ("Instalar Redno Zero OS", "Instalar en el disco (solo modo live)",
+         ["sudo", "-E", "calamares"], "abrir"),
+    ],
+}
+
+
+def es_live():
+    try:
+        return os.path.exists("/run/live/medium") or "boot=live" in open("/proc/cmdline").read()
+    except OSError:
+        return False
+
+
+class Hub(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Redno Hub")
+        self.set_default_size(860, 700)
+        self.set_icon_name("redno-zero")
+        css = Gtk.CssProvider()
+        css.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        raiz = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        raiz.set_margin_top(22); raiz.set_margin_bottom(18)
+        raiz.set_margin_start(26); raiz.set_margin_end(26)
+        self.add(raiz)
+
+        cab = Gtk.Box(spacing=14)
+        img = Gtk.Image.new_from_icon_name("redno-zero", Gtk.IconSize.DIALOG)
+        img.set_pixel_size(64)
+        cab.pack_start(img, False, False, 0)
+        col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        t = Gtk.Label(label="Redno Zero OS", xalign=0); t.get_style_context().add_class("titulo")
+        s = Gtk.Label(label="Hecho para jugar. Todo con un clic.", xalign=0); s.get_style_context().add_class("sub")
+        col.pack_start(t, False, False, 0); col.pack_start(s, False, False, 0)
+        cab.pack_start(col, True, True, 0)
+        raiz.pack_start(cab, False, False, 0)
+
+        if es_live():
+            h = Gtk.Button(); h.get_style_context().add_class("instalar")
+            c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+            t1 = Gtk.Label(label="Instalar Redno Zero OS en este equipo"); t1.get_style_context().add_class("instalar-t")
+            t2 = Gtk.Label(label="Estás en modo de prueba. Pulsa aquí para instalarlo en tu disco con el asistente."); t2.get_style_context().add_class("instalar-d")
+            c.pack_start(t1, False, False, 0); c.pack_start(t2, False, False, 0)
+            h.add(c)
+            h.connect("clicked", lambda _b: self.ejecutar("Instalador", ["sudo", "-E", "calamares"], "abrir"))
+            raiz.pack_start(h, False, False, 0)
+
+        for nombre, items in ACCIONES.items():
+            sec = Gtk.Label(label=nombre, xalign=0); sec.get_style_context().add_class("seccion")
+            raiz.pack_start(sec, False, False, 0)
+            grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4,
+                               min_children_per_line=2, column_spacing=10, row_spacing=10,
+                               homogeneous=True)
+            for titulo, desc, cmd, tipo in items:
+                grid.add(self.tarjeta(titulo, desc, cmd, tipo))
+            raiz.pack_start(grid, False, False, 0)
+
+        self.buf = Gtk.TextBuffer()
+        tv = Gtk.TextView(buffer=self.buf, editable=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        tv.set_left_margin(8); tv.set_top_margin(6)
+        sc = Gtk.ScrolledWindow(); sc.add(tv); sc.set_min_content_height(130)
+        raiz.pack_start(sc, True, True, 0)
+        self.log("Bienvenido a Redno Zero OS. Elige una opción.")
+
+    def tarjeta(self, titulo, desc, cmd, tipo):
+        b = Gtk.Button(); b.get_style_context().add_class("tarjeta")
+        caja = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        a = Gtk.Label(label=titulo); a.get_style_context().add_class("tarjeta-t")
+        d = Gtk.Label(label=desc); d.get_style_context().add_class("tarjeta-d")
+        d.set_line_wrap(True); d.set_justify(Gtk.Justification.CENTER); d.set_max_width_chars(22)
+        caja.pack_start(a, False, False, 0); caja.pack_start(d, False, False, 0)
+        b.add(caja)
+        b.connect("clicked", lambda _b: self.ejecutar(titulo, cmd, tipo))
+        return b
+
+    def log(self, texto):
+        self.buf.insert(self.buf.get_end_iter(), texto + "\n")
+
+    def ejecutar(self, titulo, cmd, tipo):
+        if tipo == "abrir":
+            try:
+                subprocess.Popen(cmd)
+                self.log(f"Abriendo {titulo}...")
+            except FileNotFoundError:
+                self.log(f"{titulo} no está instalado en este sistema.")
+            return
+        self.log(f"\n== {titulo} ==")
+        threading.Thread(target=self._tarea, args=(cmd,), daemon=True).start()
+
+    def _tarea(self, cmd):
+        try:
+            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            for linea in p.stdout:
+                GLib.idle_add(self.log, linea.rstrip())
+            p.wait()
+            GLib.idle_add(self.log, "Terminado." if p.returncode == 0 else f"Terminó con error ({p.returncode}).")
+        except Exception as e:
+            GLib.idle_add(self.log, f"Error: {e}")
+
+
+if __name__ == "__main__":
+    w = Hub()
+    w.connect("destroy", Gtk.main_quit)
+    w.show_all()
+    Gtk.main()
