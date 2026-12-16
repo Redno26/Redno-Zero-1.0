@@ -14,7 +14,7 @@ fi
 rm -f /usr/share/pixmaps/debian-logo.* /usr/share/pixmaps/debian-security.* 2>/dev/null
 
 # 2) os-release protegido: base-files lo reescribiría como Debian en cada actualización
-dpkg-divert --local --rename --divert /usr/lib/os-release.debian --add /usr/lib/os-release || true
+dpkg-divert --local --no-rename --divert /usr/lib/os-release.debian --add /usr/lib/os-release || true
 cat > /usr/lib/os-release <<'EOF'
 PRETTY_NAME="Redno Zero OS 1.0"
 NAME="Redno Zero OS"
