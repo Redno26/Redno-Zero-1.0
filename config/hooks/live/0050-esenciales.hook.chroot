@@ -1,1 +1,19 @@
-
+#!/bin/sh
+# Instala de forma explícita los paquetes esenciales (por si la lista de paquetes no los instaló).
+# Si alguno no existe o falla, el build se detiene y dice exactamente cuál.
+export DEBIAN_FRONTEND=noninteractive
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+apt-get update
+for p in firefox-esr firefox-esr-l10n-es-es plank bamfdaemon dconf-cli xfce4-terminal pciutils; do
+  if dpkg -s "$p" >/dev/null 2>&1; then
+    echo "ya instalado: $p"
+    continue
+  fi
+  echo ">> instalando $p"
+  if ! apt-get install -y --no-install-recommends "$p"; then
+    echo "ERROR: no se pudo instalar el paquete esencial: $p"
+    apt-cache policy "$p"
+    exit 1
+  fi
+done
+exit 0
