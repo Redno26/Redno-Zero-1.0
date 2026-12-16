@@ -16,6 +16,77 @@ limpiar() {
 }
 trap limpiar EXIT
 
+# --- ORDEN-INICIO ---
+# Ordena el repo automáticamente: cada archivo conocido se mueve a su carpeta correcta,
+# aunque lo hayas subido en otro lugar, con " (1)" en el nombre o con ".txt" al final.
+destino() {
+  case "$1" in
+    *.list.chroot) echo "$RAIZ/config/package-lists/$1" ;;
+    *.hook.chroot) echo "$RAIZ/config/hooks/live/$1" ;;
+    redno-hub|redno-ajustes|redno-welcome) echo "$RAIZ/config/includes.chroot/usr/local/bin/$1" ;;
+    generar-marca.py) echo "$RAIZ/tools/$1" ;;
+    banner.jpg|logo-1x1.jpg|fondo.jpg) echo "$RAIZ/branding/$1" ;;
+  esac
+}
+
+ordenar_repo() {
+  echo ">> Ordenando archivos del repo..."
+  mkdir -p "$RAIZ/config/package-lists" "$RAIZ/config/hooks/live" \
+           "$RAIZ/config/includes.chroot/usr/local/bin" "$RAIZ/tools" "$RAIZ/branding"
+  local movidos=0 f b n d
+  while IFS= read -r -d '' f; do
+    b="$(basename "$f")"
+    n="$(printf '%s' "$b" | sed -E 's/ ?\([0-9]+\)//g')"
+    case "$n" in
+      *.chroot.txt|*.sh.txt|*.py.txt|*.jpg.txt|*.jpeg.txt|redno-*.txt) n="${n%.txt}" ;;
+    esac
+    case "$n" in
+      redno-hub.py|redno-ajustes.py|redno-welcome.py) n="${n%.py}" ;;
+      banner.jpeg|logo-1x1.jpeg|fondo.jpeg) n="${n%.jpeg}.jpg" ;;
+    esac
+    d="$(destino "$n")"
+    [ -n "$d" ] || continue
+    [ "$f" = "$d" ] && continue
+    if [ -e "$d" ]; then
+      echo "   duplicado ignorado: ${f#$RAIZ/} (ya existe ${d#$RAIZ/})"
+      rm -f "$f"
+    else
+      mv "$f" "$d"
+      echo "   MOVIDO: ${f#$RAIZ/}  ->  ${d#$RAIZ/}"
+      movidos=$((movidos + 1))
+    fi
+  done < <(find "$RAIZ" \( -path "$RAIZ/.git" -o -path "$RAIZ/.github" -o -path "$RAIZ/salida" \
+                          -o -path "$RAIZ/.tmp-build" -o -path "$RAIZ/config/includes.chroot" \) -prune \
+                -o -type f -print0)
+  # Archivos .chroot sueltos en hooks/live que no son hooks (live-build los ejecutaría y fallaría)
+  for f in "$RAIZ"/config/hooks/live/*.chroot; do
+    [ -f "$f" ] || continue
+    case "$f" in *.hook.chroot) ;; *)
+      mkdir -p "$RAIZ/.sin-uso"; mv "$f" "$RAIZ/.sin-uso/"
+      echo "   APARTADO (no es un hook): ${f#$RAIZ/}" ;;
+    esac
+  done
+  echo "   $movidos archivo(s) movido(s)."
+  # Aviso de lo que falte
+  local falta=0 x
+  for x in 0050-esenciales 0100-steam 0200-flatpak 0250-sin-debian 0300-redno 0400-desktop 0500-plymouth \
+           0600-sin-contrasena 0700-pulido 0800-dock-y-barra 0900-verificar; do
+    [ -f "$RAIZ/config/hooks/live/$x.hook.chroot" ] || { echo "   FALTA hook: $x.hook.chroot"; falta=1; }
+  done
+  for x in redno perfil live-extra dock instalador; do
+    [ -f "$RAIZ/config/package-lists/$x.list.chroot" ] || { echo "   FALTA lista: $x.list.chroot"; falta=1; }
+  done
+  for x in redno-hub redno-ajustes redno-welcome; do
+    [ -f "$RAIZ/config/includes.chroot/usr/local/bin/$x" ] || { echo "   FALTA programa: $x"; falta=1; }
+  done
+  for x in tools/generar-marca.py branding/banner.jpg branding/logo-1x1.jpg; do
+    [ -f "$RAIZ/$x" ] || { echo "   FALTA: $x"; falta=1; }
+  done
+  [ "$falta" = 0 ] && echo "   Todo en su lugar." || echo "   !! Sube lo que falta (el build puede fallar o salir incompleto)."
+}
+ordenar_repo
+# --- ORDEN-FIN ---
+
 apt-get update
 DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
   live-build debootstrap squashfs-tools xorriso isolinux syslinux-common \
@@ -32,6 +103,7 @@ python3 "$RAIZ/tools/generar-marca.py"
 
 rm -rf "$BUILD" && mkdir -p "$BUILD"
 cp -a "$RAIZ/config" "$BUILD/config"
+
 
 # Asegura que live-boot y live-config estén presentes (necesarios porque --apt-recommends es false)
 mkdir -p "$BUILD/config/package-lists"
