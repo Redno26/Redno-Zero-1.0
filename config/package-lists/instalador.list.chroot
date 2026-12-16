@@ -17,3 +17,6 @@ grub-common
 grub2-common
 grub-pc-bin
 grub-efi-amd64-bin
+# Arranque seguro (Secure Boot) en el sistema instalado
+shim-signed
+grub-efi-amd64-signed
