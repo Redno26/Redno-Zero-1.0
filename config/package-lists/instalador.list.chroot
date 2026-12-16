@@ -1,1 +1,19 @@
-
+# Herramientas que el instalador (Calamares) necesita para copiar el sistema y arrancarlo
+squashfs-tools
+rsync
+parted
+gdisk
+dosfstools
+ntfs-3g
+btrfs-progs
+xfsprogs
+cryptsetup
+lvm2
+kpartx
+mtools
+efibootmgr
+os-prober
+grub-common
+grub2-common
+grub-pc-bin
+grub-efi-amd64-bin
