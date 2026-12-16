@@ -270,7 +270,7 @@ class Ajustes(Gtk.Window):
                           deslizador(100, 250, zoom, lambda v: dw("zoom-percent", str(v)))), False, False, 0)
         c.pack_start(fila("Ocultar", "Cuándo se esconde el dock.",
                           combo([("none", "Nunca"), ("intelligent", "Inteligente"), ("auto", "Automático"),
-                                 ("window-dodge", "Evitar ventanas")], dr("hide-mode", "intelligent"),
+                                 ("window-dodge", "Evitar ventanas")], dr("hide-mode", "none"),
                                 lambda k: dw("hide-mode", "'%s'" % k))), False, False, 0)
         c.pack_start(fila("Posición", "Lado de la pantalla.",
                           combo([("bottom", "Abajo"), ("left", "Izquierda"), ("right", "Derecha")],
