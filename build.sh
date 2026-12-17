@@ -25,7 +25,7 @@ destino() {
     *.hook.chroot) echo "$RAIZ/config/hooks/live/$1" ;;
     redno-hub|redno-ajustes|redno-welcome) echo "$RAIZ/config/includes.chroot/usr/local/bin/$1" ;;
     generar-marca.py) echo "$RAIZ/tools/$1" ;;
-    banner.jpg|logo-1x1.jpg|fondo.jpg) echo "$RAIZ/branding/$1" ;;
+    banner.jpg|logo-1x1.jpg|fondo.jpg|configuracion.png|hub.png) echo "$RAIZ/branding/$1" ;;
   esac
 }
 
