@@ -1,10 +1,13 @@
 #!/bin/sh
-# Dock estilo Mac (Plank) + barra superior + escritorio con accesos + fondo personalizado.
+# Docks estilo Mac (Plank) + barra superior + escritorio con accesos + fondo personalizado.
 set -e
 
 # --- Los accesos del escritorio se crean al iniciar sesión (redno-escritorio), ya confiables ---
 rm -f /etc/skel/Desktop/redno-hub.desktop /etc/skel/Desktop/steam.desktop /etc/skel/Desktop/firefox.desktop /etc/skel/Desktop/instalar-redno.desktop
 rm -rf /etc/skel/.config/xfce4/panel/launcher-2 /etc/skel/.config/xfce4/panel/launcher-3 /etc/skel/.config/xfce4/panel/launcher-4 /etc/skel/.config/xfce4/panel/launcher-5
+
+# --- Icono nuevo de Redno Hub ---
+sed -i 's/^Icon=.*/Icon=redno-hub/' /usr/share/applications/redno-hub.desktop
 
 # --- "Instalar Redno Zero OS" no debe verse en el menú del sistema ya instalado ---
 sed -i '/^NoDisplay=/d' /usr/share/applications/redno-install.desktop
@@ -86,8 +89,16 @@ cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml <<'RE
 </channel>
 REDNO_Q_2_EOF
 
+mkdir -p "$(dirname /etc/skel/.config/xfce4/panel/whiskermenu-1.rc)"
+cat > /etc/skel/.config/xfce4/panel/whiskermenu-1.rc <<'REDNO_Q_3_EOF'
+button-icon=redno-zero
+button-single-row=false
+show-button-title=false
+show-button-icon=true
+REDNO_Q_3_EOF
+
 mkdir -p "$(dirname /usr/local/bin/redno-set-wallpaper)"
-cat > /usr/local/bin/redno-set-wallpaper <<'REDNO_Q_3_EOF'
+cat > /usr/local/bin/redno-set-wallpaper <<'REDNO_Q_4_EOF'
 #!/bin/sh
 # Pone el fondo elegido (~/.config/redno/fondo) o el de Redno. Uso: redno-set-wallpaper [segundos de espera]
 SEL=$(cat "$HOME/.config/redno/fondo" 2>/dev/null)
@@ -106,13 +117,14 @@ done
 for P in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'last-image$'); do
   xfconf-query -c xfce4-desktop -p "$P" -s "$IMG"
 done
-REDNO_Q_3_EOF
+REDNO_Q_4_EOF
 chmod 755 /usr/local/bin/redno-set-wallpaper
 
 mkdir -p "$(dirname /usr/local/bin/redno-dock)"
-cat > /usr/local/bin/redno-dock <<'REDNO_Q_4_EOF'
+cat > /usr/local/bin/redno-dock <<'REDNO_Q_5_EOF'
 #!/bin/sh
-# Inicia el dock (Plank) y lo reintenta si se cierra por error. Registro: ~/.cache/redno-dock.log
+# Inicia los docks (Plank) y reintenta el principal si se cierra por error.
+# Registro: ~/.cache/redno-dock.log
 LOG="$HOME/.cache/redno-dock.log"
 mkdir -p "$HOME/.cache"
 if ! command -v plank >/dev/null 2>&1; then
@@ -120,16 +132,18 @@ if ! command -v plank >/dev/null 2>&1; then
   exit 1
 fi
 sleep 3
+# Segundo dock (a la izquierda): solo muestra las aplicaciones en uso
+[ -f "$HOME/.config/redno/sin-dock2" ] || plank -n dock2 >> "$LOG" 2>&1 &
 for i in 1 2 3; do
   plank >> "$LOG" 2>&1 && break
   echo "plank terminó con error (intento $i)" >> "$LOG"
   sleep 2
 done
-REDNO_Q_4_EOF
+REDNO_Q_5_EOF
 chmod 755 /usr/local/bin/redno-dock
 
 mkdir -p "$(dirname /usr/local/bin/redno-escritorio)"
-cat > /usr/local/bin/redno-escritorio <<'REDNO_Q_5_EOF'
+cat > /usr/local/bin/redno-escritorio <<'REDNO_Q_6_EOF'
 #!/bin/sh
 # Pone en el escritorio los accesos de Redno y los marca como confiables.
 # El icono "Instalar" solo existe en la sesión live; en el sistema instalado se elimina.
@@ -151,102 +165,105 @@ for n in $LISTA; do
   chmod +x "$dst"
   gio set -t string "$dst" metadata::xfce-exe-checksum "$(sha256sum "$dst" | cut -d' ' -f1)" 2>/dev/null || true
 done
-REDNO_Q_5_EOF
+REDNO_Q_6_EOF
 chmod 755 /usr/local/bin/redno-escritorio
 
 mkdir -p "$(dirname /usr/local/sbin/redno-live-desktop)"
-cat > /usr/local/sbin/redno-live-desktop <<'REDNO_Q_6_EOF'
+cat > /usr/local/sbin/redno-live-desktop <<'REDNO_Q_7_EOF'
 #!/bin/sh
 # Solo en la sesión live: nombre completo del usuario (live-config pone "Debian Live user").
 U=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^username=//p;s/^live-config.username=//p' | head -1)
 [ -n "$U" ] || U=redno
 id "$U" >/dev/null 2>&1 || exit 0
 usermod -c "Redno" "$U" 2>/dev/null || chfn -f "Redno" "$U" 2>/dev/null || true
-REDNO_Q_6_EOF
+REDNO_Q_7_EOF
 chmod 755 /usr/local/sbin/redno-live-desktop
 
 mkdir -p "$(dirname /usr/share/applications/redno-ajustes.desktop)"
-cat > /usr/share/applications/redno-ajustes.desktop <<'REDNO_Q_7_EOF'
+cat > /usr/share/applications/redno-ajustes.desktop <<'REDNO_Q_8_EOF'
 [Desktop Entry]
 Type=Application
-Name=Ajustes de Redno
+Name=Redno Configuración
 Comment=Dock, barra, fondo, escala y más
 Exec=/usr/local/bin/redno-ajustes
-Icon=redno-zero
+Icon=redno-ajustes
 Categories=Settings;System;
 Terminal=false
-REDNO_Q_7_EOF
+REDNO_Q_8_EOF
 
 mkdir -p "$(dirname /etc/skel/.config/autostart/plank.desktop)"
-cat > /etc/skel/.config/autostart/plank.desktop <<'REDNO_Q_8_EOF'
+cat > /etc/skel/.config/autostart/plank.desktop <<'REDNO_Q_9_EOF'
 [Desktop Entry]
 Type=Application
 Name=Dock
 Exec=/usr/local/bin/redno-dock
 NoDisplay=true
-REDNO_Q_8_EOF
+REDNO_Q_9_EOF
 
 mkdir -p "$(dirname /etc/skel/.config/autostart/redno-escritorio.desktop)"
-cat > /etc/skel/.config/autostart/redno-escritorio.desktop <<'REDNO_Q_9_EOF'
+cat > /etc/skel/.config/autostart/redno-escritorio.desktop <<'REDNO_Q_10_EOF'
 [Desktop Entry]
 Type=Application
 Name=Accesos del escritorio
 Exec=sh -c "sleep 3; /usr/local/bin/redno-escritorio"
 NoDisplay=true
-REDNO_Q_9_EOF
-
-mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/redno-hub.dockitem)"
-cat > /etc/skel/.config/plank/dock1/launchers/redno-hub.dockitem <<'REDNO_Q_10_EOF'
-[PlankDockItemPreferences]
-Launcher=file:///usr/share/applications/redno-hub.desktop
 REDNO_Q_10_EOF
 
-mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/thunar.dockitem)"
-cat > /etc/skel/.config/plank/dock1/launchers/thunar.dockitem <<'REDNO_Q_11_EOF'
+mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/redno-hub.dockitem)"
+cat > /etc/skel/.config/plank/dock1/launchers/redno-hub.dockitem <<'REDNO_Q_11_EOF'
 [PlankDockItemPreferences]
-Launcher=file:///usr/share/applications/thunar.desktop
+Launcher=file:///usr/share/applications/redno-hub.desktop
 REDNO_Q_11_EOF
 
-mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/firefox-esr.dockitem)"
-cat > /etc/skel/.config/plank/dock1/launchers/firefox-esr.dockitem <<'REDNO_Q_12_EOF'
+mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/thunar.dockitem)"
+cat > /etc/skel/.config/plank/dock1/launchers/thunar.dockitem <<'REDNO_Q_12_EOF'
 [PlankDockItemPreferences]
-Launcher=file:///usr/share/applications/firefox-esr.desktop
+Launcher=file:///usr/share/applications/thunar.desktop
 REDNO_Q_12_EOF
 
-mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/steam.dockitem)"
-cat > /etc/skel/.config/plank/dock1/launchers/steam.dockitem <<'REDNO_Q_13_EOF'
+mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/firefox-esr.dockitem)"
+cat > /etc/skel/.config/plank/dock1/launchers/firefox-esr.dockitem <<'REDNO_Q_13_EOF'
 [PlankDockItemPreferences]
-Launcher=file:///usr/share/applications/steam.desktop
+Launcher=file:///usr/share/applications/firefox-esr.desktop
 REDNO_Q_13_EOF
 
-mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/lutris.dockitem)"
-cat > /etc/skel/.config/plank/dock1/launchers/lutris.dockitem <<'REDNO_Q_14_EOF'
+mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/steam.dockitem)"
+cat > /etc/skel/.config/plank/dock1/launchers/steam.dockitem <<'REDNO_Q_14_EOF'
 [PlankDockItemPreferences]
-Launcher=file:///usr/share/applications/net.lutris.Lutris.desktop
+Launcher=file:///usr/share/applications/steam.desktop
 REDNO_Q_14_EOF
 
-mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/tienda.dockitem)"
-cat > /etc/skel/.config/plank/dock1/launchers/tienda.dockitem <<'REDNO_Q_15_EOF'
+mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/lutris.dockitem)"
+cat > /etc/skel/.config/plank/dock1/launchers/lutris.dockitem <<'REDNO_Q_15_EOF'
 [PlankDockItemPreferences]
-Launcher=file:///usr/share/applications/org.gnome.Software.desktop
+Launcher=file:///usr/share/applications/net.lutris.Lutris.desktop
 REDNO_Q_15_EOF
 
-mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/terminal.dockitem)"
-cat > /etc/skel/.config/plank/dock1/launchers/terminal.dockitem <<'REDNO_Q_16_EOF'
+mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/tienda.dockitem)"
+cat > /etc/skel/.config/plank/dock1/launchers/tienda.dockitem <<'REDNO_Q_16_EOF'
 [PlankDockItemPreferences]
-Launcher=file:///usr/share/applications/xfce4-terminal.desktop
+Launcher=file:///usr/share/applications/org.gnome.Software.desktop
 REDNO_Q_16_EOF
 
-mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/ajustes.dockitem)"
-cat > /etc/skel/.config/plank/dock1/launchers/ajustes.dockitem <<'REDNO_Q_17_EOF'
+mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/terminal.dockitem)"
+cat > /etc/skel/.config/plank/dock1/launchers/terminal.dockitem <<'REDNO_Q_17_EOF'
 [PlankDockItemPreferences]
-Launcher=file:///usr/share/applications/redno-ajustes.desktop
+Launcher=file:///usr/share/applications/xfce4-terminal.desktop
 REDNO_Q_17_EOF
 
+mkdir -p "$(dirname /etc/skel/.config/plank/dock1/launchers/ajustes.dockitem)"
+cat > /etc/skel/.config/plank/dock1/launchers/ajustes.dockitem <<'REDNO_Q_18_EOF'
+[PlankDockItemPreferences]
+Launcher=file:///usr/share/applications/redno-ajustes.desktop
+REDNO_Q_18_EOF
+
+# --- Segundo dock (a la izquierda): sin aplicaciones fijas, solo las que están en uso ---
+mkdir -p /etc/skel/.config/plank/dock2/launchers
+
 mkdir -p "$(dirname /etc/dconf/db/local.d/00-redno-plank)"
-cat > /etc/dconf/db/local.d/00-redno-plank <<'REDNO_Q_18_EOF'
+cat > /etc/dconf/db/local.d/00-redno-plank <<'REDNO_Q_19_EOF'
 [net/launchpad/plank/docks/dock1]
-theme='Default'
+theme='Matte'
 icon-size=40
 zoom-enabled=true
 zoom-percent=150
@@ -255,7 +272,17 @@ position='bottom'
 alignment='center'
 items-alignment='center'
 dock-items=['redno-hub.dockitem','thunar.dockitem','firefox-esr.dockitem','steam.dockitem','lutris.dockitem','tienda.dockitem','terminal.dockitem','ajustes.dockitem']
-REDNO_Q_18_EOF
+
+[net/launchpad/plank/docks/dock2]
+theme='Matte'
+icon-size=40
+zoom-enabled=false
+hide-mode='none'
+position='bottom'
+alignment='start'
+items-alignment='center'
+dock-items=@as []
+REDNO_Q_19_EOF
 
 mkdir -p /etc/dconf/profile
 printf 'user-db:user\nsystem-db:local\n' > /etc/dconf/profile/user
@@ -268,4 +295,4 @@ printf '[Service]\nExecStartPost=/usr/local/sbin/redno-live-desktop\n' > /etc/sy
 # --- Un poco más compacto ---
 sed -i 's/name="DPI" type="int" value="96"/name="DPI" type="int" value="90"/' /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xsettings.xml
 chmod -R a+rX /etc/skel
-echo "Dock y barra listos."
+echo "Docks y barra listos."
