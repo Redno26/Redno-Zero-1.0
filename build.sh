@@ -113,6 +113,13 @@ live-config
 live-config-systemd
 EOF
 
+# Lista unificada de paquetes (para que el hook 0050 los instale de forma explícita y no dependa
+# solo de las listas de live-build).
+mkdir -p "$BUILD/config/includes.chroot/root"
+cat "$BUILD"/config/package-lists/*.list.chroot 2>/dev/null | tr -d '\r' | sed 's/#.*//; s/[[:space:]]//g' \
+  | grep -v '^$' | sort -u > "$BUILD/config/includes.chroot/root/redno-paquetes.txt"
+echo ">> $(wc -l < "$BUILD/config/includes.chroot/root/redno-paquetes.txt") paquetes en las listas."
+
 # La sesión live (autologin y sin contraseña) la configura el hook 0600-sin-contrasena.hook.chroot,
 # solo cuando se arranca desde la ISO. Así el sistema instalado no hereda un autologin de "redno".
 
@@ -144,6 +151,19 @@ cp -a /usr/share/live/build/bootloaders/. config/bootloaders/
 python3 "$RAIZ/tools/generar-marca.py" --bootloaders "$BUILD/config/bootloaders"
 
 lb build 2>&1 | tee "$RAIZ/build.log"
+
+# Comprobación: ¿quedó instalado todo lo que pedían las listas?
+echo ">> Comprobando que se instalaron todos los paquetes..."
+: > "$RAIZ/paquetes-faltantes.txt"
+while read -r p; do
+  dpkg-query --admindir="$BUILD/chroot/var/lib/dpkg" -W -f='${Status}' "$p" 2>/dev/null \
+    | grep -q "install ok installed" || echo "$p" >> "$RAIZ/paquetes-faltantes.txt"
+done < "$BUILD/config/includes.chroot/root/redno-paquetes.txt"
+if [ -s "$RAIZ/paquetes-faltantes.txt" ]; then
+  echo "!! Paquetes que NO quedaron instalados:"; cat "$RAIZ/paquetes-faltantes.txt"
+else
+  echo "OK: todos los paquetes de las listas quedaron instalados"
+fi
 
 # Revisión: que no quede "Debian" a la vista en arranque, sistema ni menús
 echo ">> Buscando restos de Debian..."
