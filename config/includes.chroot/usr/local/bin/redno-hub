@@ -68,7 +68,7 @@ RENDIMIENTO = [
     ("Monitor del sistema", "Procesos, CPU y memoria", ["xfce4-taskmanager"], "abrir"),
 ]
 PERSONALIZAR = [
-    ("Ajustes de Redno", "Dock, barra, fondo, escala y más", ["redno-ajustes"], "abrir"),
+    ("Redno Configuración", "Dock, barra, fondo, escala y más", ["redno-ajustes"], "abrir"),
     ("Tema oscuro", "Colores oscuros", ["redno-tema", "oscuro"], "tarea"),
     ("Tema claro", "Colores claros", ["redno-tema", "claro"], "tarea"),
     ("Interfaz compacta", "Todo más pequeño", ["redno-escala", "compacta"], "tarea"),
@@ -139,7 +139,7 @@ class Hub(Gtk.Window):
         super().__init__(title="Redno Hub")
         self.set_default_size(860, 560)
         self.set_position(Gtk.WindowPosition.CENTER)
-        self.set_icon_name("redno-zero")
+        self.set_icon_name("redno-hub")
         css = Gtk.CssProvider()
         css.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(
@@ -156,8 +156,8 @@ class Hub(Gtk.Window):
         lado.set_size_request(190, -1)
         cab = Gtk.Box(spacing=10)
         cab.set_margin_top(18); cab.set_margin_bottom(14); cab.set_margin_start(16)
-        ic = Gtk.Image.new_from_icon_name("redno-zero", Gtk.IconSize.DIALOG)
-        ic.set_pixel_size(32)
+        ic = Gtk.Image.new_from_icon_name("redno-hub", Gtk.IconSize.DIALOG)
+        ic.set_pixel_size(36)
         t = Gtk.Label(label="Redno Hub"); t.get_style_context().add_class("marca")
         cab.pack_start(ic, False, False, 0); cab.pack_start(t, False, False, 0)
         lado.pack_start(cab, False, False, 0)
