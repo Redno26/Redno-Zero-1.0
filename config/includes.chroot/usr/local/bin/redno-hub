@@ -182,7 +182,8 @@ class Hub(Gtk.Window):
         self.stack.add_named(self.envolver(self.p_lista("Juegos", "Tus lanzadores en un solo lugar.", JUEGOS)), "juegos")
         self.stack.add_named(self.envolver(self.p_rendimiento()), "rendimiento")
         self.stack.add_named(self.envolver(self.p_lista("Personalizar", "Haz que Redno Zero OS sea tuyo.", PERSONALIZAR)), "personalizar")
-        self.stack.add_named(self.envolver(self.p_lista("Sistema", "Actualizaciones y ajustes.", SISTEMA)), "sistema")
+        self.stack.add_named(self.envolver(self.p_lista("Sistema", "Actualizaciones y ajustes.",
+                                                     SISTEMA if es_live() else [i for i in SISTEMA if not i[0].startswith("Instalar")])), "sistema")
         main.pack_start(self.stack, True, True, 0)
 
         self.buf = Gtk.TextBuffer()
