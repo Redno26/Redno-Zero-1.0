@@ -98,6 +98,28 @@ def icono(logo, tam):
     return r.resize((tam, tam), Image.LANCZOS)
 
 
+def icono_imagen(archivo, nombre, logo, centro=(0.5, 0.5), lado=0.82):
+    """Icono redondeado a partir de branding/<archivo>; si no existe, usa el logo de Redno."""
+    tams = (16, 24, 32, 48, 64, 128, 256, 512)
+    f = os.path.join(RAIZ, "branding", archivo)
+    if not os.path.exists(f):
+        for t in tams:
+            icono(logo, t).save(ruta("usr", "share", "icons", "hicolor", f"{t}x{t}", "apps", nombre + ".png"))
+        return
+    im = Image.open(f).convert("RGB")
+    L = int(min(im.size) * lado)
+    x0 = max(0, min(im.width - L, int(im.width * centro[0]) - L // 2))
+    y0 = max(0, min(im.height - L, int(im.height * centro[1]) - L // 2))
+    im = im.crop((x0, y0, x0 + L, y0 + L))
+    for t in tams:
+        big = im.resize((t * 4, t * 4), Image.LANCZOS).convert("RGBA")
+        mask = Image.new("L", (t * 4, t * 4), 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, t * 4 - 1, t * 4 - 1), int(t * 4 * 0.2), fill=255)
+        big.putalpha(mask)
+        big.resize((t, t), Image.LANCZOS).save(
+            ruta("usr", "share", "icons", "hicolor", f"{t}x{t}", "apps", nombre + ".png"))
+
+
 def main():
     logo = recortar(Image.open(os.path.join(RAIZ, "branding", "logo-1x1.jpg")).convert("RGB"))
     cuadrado = max(logo.size)
@@ -143,6 +165,10 @@ def main():
     # Icono para el menú de aplicaciones (whisker) y para Debian "start-here"
     for t in (24, 48):
         icono(logo, t).save(ruta("usr", "share", "icons", "hicolor", f"{t}x{t}", "places", "start-here-redno.png"))
+
+    # --- Iconos de Redno Hub y Redno Configuración desde sus imágenes (si no existen, usa el logo) ---
+    icono_imagen("hub.png", "redno-hub", logo, (0.575, 0.53), 0.81)
+    icono_imagen("configuracion.png", "redno-ajustes", logo, (0.5, 0.505), 0.82)
 
     # --- Plymouth (loader de arranque estilo Windows 11) ---
     pl = os.path.join("usr", "share", "plymouth", "themes", "redno")
