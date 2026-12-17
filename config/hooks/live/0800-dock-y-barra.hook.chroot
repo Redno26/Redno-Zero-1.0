@@ -6,6 +6,10 @@ set -e
 rm -f /etc/skel/Desktop/redno-hub.desktop /etc/skel/Desktop/steam.desktop /etc/skel/Desktop/firefox.desktop /etc/skel/Desktop/instalar-redno.desktop
 rm -rf /etc/skel/.config/xfce4/panel/launcher-2 /etc/skel/.config/xfce4/panel/launcher-3 /etc/skel/.config/xfce4/panel/launcher-4 /etc/skel/.config/xfce4/panel/launcher-5
 
+# --- "Instalar Redno Zero OS" no debe verse en el menú del sistema ya instalado ---
+sed -i '/^NoDisplay=/d' /usr/share/applications/redno-install.desktop
+echo 'NoDisplay=true' >> /usr/share/applications/redno-install.desktop
+
 mkdir -p "$(dirname /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml)"
 cat > /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml <<'REDNO_Q_1_EOF'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -128,16 +132,22 @@ mkdir -p "$(dirname /usr/local/bin/redno-escritorio)"
 cat > /usr/local/bin/redno-escritorio <<'REDNO_Q_5_EOF'
 #!/bin/sh
 # Pone en el escritorio los accesos de Redno y los marca como confiables.
+# El icono "Instalar" solo existe en la sesión live; en el sistema instalado se elimina.
 D="$(xdg-user-dir DESKTOP 2>/dev/null)"
 [ -n "$D" ] || D="$HOME/Desktop"
 mkdir -p "$D"
 LISTA="redno-hub redno-ajustes"
-grep -q "boot=live" /proc/cmdline 2>/dev/null && LISTA="$LISTA redno-install"
+if grep -q "boot=live" /proc/cmdline 2>/dev/null; then
+  LISTA="$LISTA redno-install"
+else
+  rm -f "$D/redno-install.desktop" "$D/instalar-redno.desktop"
+fi
 for n in $LISTA; do
   src="/usr/share/applications/$n.desktop"
   dst="$D/$n.desktop"
   [ -f "$src" ] || continue
   [ -f "$dst" ] || cp "$src" "$dst"
+  sed -i '/^NoDisplay=/d' "$dst"
   chmod +x "$dst"
   gio set -t string "$dst" metadata::xfce-exe-checksum "$(sha256sum "$dst" | cut -d' ' -f1)" 2>/dev/null || true
 done

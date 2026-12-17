@@ -1,19 +1,33 @@
 #!/bin/sh
-# Instala de forma explícita los paquetes esenciales (por si la lista de paquetes no los instaló).
-# Si alguno no existe o falla, el build se detiene y dice exactamente cuál.
+# Instala de forma explícita TODOS los paquetes de las listas (por si live-build no los instaló)
+# y falla con un mensaje claro si un paquete esencial no se puede instalar.
 export DEBIAN_FRONTEND=noninteractive
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+LISTA=/root/redno-paquetes.txt
+CRITICOS="firefox-esr plank bamfdaemon dconf-cli xfce4-terminal pciutils squashfs-tools rsync calamares lightdm xfce4"
+
+instalado() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"; }
+
+TODOS="$CRITICOS"
+[ -f "$LISTA" ] && TODOS="$TODOS $(cat "$LISTA")"
+
 apt-get update
-for p in firefox-esr firefox-esr-l10n-es-es plank bamfdaemon dconf-cli xfce4-terminal pciutils; do
-  if dpkg -s "$p" >/dev/null 2>&1; then
-    echo "ya instalado: $p"
-    continue
-  fi
-  echo ">> instalando $p"
-  if ! apt-get install -y --no-install-recommends "$p"; then
-    echo "ERROR: no se pudo instalar el paquete esencial: $p"
-    apt-cache policy "$p"
-    exit 1
-  fi
+FALTAN=""
+for p in $TODOS; do instalado "$p" || FALTAN="$FALTAN $p"; done
+if [ -n "$FALTAN" ]; then
+  echo ">> Paquetes que faltaban (se instalan ahora):$FALTAN"
+  apt-get install -y --no-install-recommends $FALTAN || echo "(el lote falló; se prueba uno por uno)"
+fi
+for p in $TODOS; do
+  instalado "$p" && continue
+  apt-get install -y --no-install-recommends "$p" && continue
+  case " $CRITICOS " in
+    *" $p "*)
+      echo "ERROR: no se pudo instalar el paquete esencial: $p"
+      apt-cache policy "$p"
+      exit 1 ;;
+    *) echo "AVISO: no se pudo instalar $p (se omite)" ;;
+  esac
 done
+rm -f "$LISTA"
 exit 0

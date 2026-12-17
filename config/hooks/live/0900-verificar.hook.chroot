@@ -3,7 +3,7 @@
 # (así no se publica una ISO sin dock, sin instalador o sin los programas de Redno).
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games
 FALTA=""
-for c in plank calamares unsquashfs grub-install lightdm xfce4-panel firefox-esr; do
+for c in plank calamares unsquashfs rsync parted efibootmgr grub-install lightdm xfce4-panel firefox-esr dconf; do
   command -v "$c" >/dev/null 2>&1 || FALTA="$FALTA $c"
 done
 for f in /usr/local/bin/redno-hub /usr/local/bin/redno-ajustes /usr/local/bin/redno-welcome \
