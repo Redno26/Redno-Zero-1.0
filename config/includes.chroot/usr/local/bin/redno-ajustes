@@ -350,8 +350,9 @@ class Ajustes(Gtk.Window):
 
     def p_rendimiento(self):
         c = pagina("Rendimiento", "Modo juego y controladores.")
-        c.pack_start(fila("Modo juego", "CPU al máximo mientras juegas.",
-                          interruptor(False, lambda e: run(["pkexec", "/usr/local/sbin/redno-perf", "on" if e else "off"]))), False, False, 0)
+        if os.path.exists("/usr/local/bin/redno-hub"):
+            c.pack_start(fila("Modo juego", "CPU al máximo mientras juegas.",
+                              interruptor(False, lambda e: run(["pkexec", "/usr/local/sbin/redno-perf", "on" if e else "off"]))), False, False, 0)
         c.pack_start(fila("Drivers NVIDIA", "Instala el driver si tienes GeForce.",
                           boton("Instalar", ["pkexec", "/usr/local/sbin/redno-nvidia"])), False, False, 0)
         c.pack_start(fila("Monitor del sistema", "Procesos, CPU y memoria.",

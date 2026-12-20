@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Instalador de Redno Zero OS: pantalla completa, simple y guiado.
+Pregunta cómo vas a usar el computador y después abre el asistente de instalación."""
+import os
+import subprocess
+import sys
+import threading
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, GLib, Gdk
+
+USOS = [
+    ("juegos", "🎮", "Para juegos",
+     "Steam, Lutris, Wine, Modo juego y Redno Hub.",
+     "Se instalará con Steam, Lutris, Wine, el Modo juego y Redno Hub."),
+    ("oficina", "💼", "Para oficina",
+     "Documentos, hojas de cálculo, presentaciones y PDF. Sin juegos ni Redno Hub.",
+     "Se instalará con LibreOffice, visor de PDF y Firefox. Sin juegos y sin Redno Hub."),
+    ("casual", "🏠", "De manera casual",
+     "Internet, videos y música. Simple y ligero. Sin juegos ni Redno Hub.",
+     "Se instalará de forma simple, con Firefox y la Tienda de apps. Sin juegos y sin Redno Hub."),
+]
+
+CSS = b"""
+* { font-family: "Inter", "DejaVu Sans", sans-serif; }
+window { background-image: url("/usr/share/backgrounds/redno/fondo.jpg"); background-size: cover; background-position: center; }
+.velo { background: rgba(6, 9, 20, 0.82); }
+.logo { margin-bottom: 6px; }
+.paso { color: #8f9cc4; font-size: 12px; letter-spacing: 2px; }
+.titulo { color: white; font-size: 30px; font-weight: 800; }
+.sub { color: #aab6dc; font-size: 14px; }
+.nota { color: #8f9cc4; font-size: 12px; }
+radiobutton.uso { background: rgba(18, 26, 56, 0.92); border: 2px solid #1d2a58; border-radius: 20px; padding: 22px 18px;
+                  box-shadow: 0 6px 20px rgba(0,0,0,0.45); transition: all 200ms ease-in-out; }
+radiobutton.uso:hover { border-color: #5a6aa8; }
+radiobutton.uso:checked { background: rgba(32, 44, 92, 0.96); border-color: #d62d35; box-shadow: 0 8px 26px rgba(214,45,53,0.40); }
+.emoji { font-size: 54px; }
+.uso-t { color: white; font-size: 18px; font-weight: 800; }
+.uso-d { color: #aab6dc; font-size: 12px; }
+button.p { background: linear-gradient(135deg, #d62d35, #9e1b22); color: white; border: none; border-radius: 14px;
+           padding: 12px 38px; font-weight: 800; font-size: 15px; transition: all 160ms ease-in-out; }
+button.p:hover { background: linear-gradient(135deg, #ee3a43, #b5222a); }
+button.s { background: rgba(18, 26, 56, 0.92); color: #dbe3ff; border: 1px solid #243063; border-radius: 14px; padding: 12px 28px; font-size: 14px; }
+button.s:hover { border-color: #d62d35; }
+.caja { background: rgba(18, 26, 56, 0.92); border: 1px solid #1d2a58; border-radius: 18px; padding: 22px 28px; }
+"""
+
+
+def es_live():
+    try:
+        return os.path.exists("/run/live/medium") or "boot=live" in open("/proc/cmdline").read()
+    except OSError:
+        return False
+
+
+class Instalador(Gtk.Window):
+    def __init__(self):
+        super().__init__(title="Instalar Redno Zero OS")
+        self.fullscreen()
+        self.set_icon_name("redno-zero")
+        css = Gtk.CssProvider(); css.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.uso = "juegos"
+
+        velo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        velo.get_style_context().add_class("velo")
+        self.add(velo)
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
+        self.stack.set_transition_duration(300)
+        velo.pack_start(self.stack, True, True, 0)
+        self.stack.add_named(self.p_uso(), "uso")
+        self.stack.add_named(self.p_resumen(), "resumen")
+
+        barra = Gtk.Box(spacing=14)
+        barra.set_margin_start(60); barra.set_margin_end(60); barra.set_margin_bottom(40)
+        self.cancelar = Gtk.Button(label="Cancelar"); self.cancelar.get_style_context().add_class("s")
+        self.cancelar.connect("clicked", self.al_cancelar)
+        self.atras = Gtk.Button(label="Atrás"); self.atras.get_style_context().add_class("s")
+        self.atras.connect("clicked", lambda _b: self.ir("uso"))
+        self.sig = Gtk.Button(label="Continuar"); self.sig.get_style_context().add_class("p")
+        self.sig.connect("clicked", self.siguiente)
+        barra.pack_start(self.cancelar, False, False, 0)
+        barra.pack_start(self.atras, False, False, 0)
+        barra.pack_end(self.sig, False, False, 0)
+        velo.pack_start(barra, False, False, 0)
+        self.fase = "uso"
+
+    def p_uso(self):
+        caja = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        caja.set_valign(Gtk.Align.CENTER); caja.set_halign(Gtk.Align.CENTER)
+        img = Gtk.Image.new_from_icon_name("redno-zero", Gtk.IconSize.DIALOG); img.set_pixel_size(72)
+        caja.pack_start(img, False, False, 0)
+        for texto, clase in (("PASO 1 DE 2", "paso"), ("¿Cómo deseas usar el computador?", "titulo"),
+                             ("Elige una opción. Así instalamos solo lo que necesitas.", "sub")):
+            l = Gtk.Label(label=texto); l.get_style_context().add_class(clase)
+            caja.pack_start(l, False, False, 0)
+        fila = Gtk.Box(spacing=22); fila.set_halign(Gtk.Align.CENTER); fila.set_margin_top(14)
+        primero = None
+        for clave, emoji, titulo, desc, _res in USOS:
+            r = Gtk.RadioButton.new_from_widget(primero) if primero else Gtk.RadioButton()
+            if primero is None:
+                primero = r
+            r.set_mode(False)
+            r.get_style_context().add_class("uso")
+            r.set_size_request(270, -1)
+            interior = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            e = Gtk.Label(label=emoji); e.get_style_context().add_class("emoji")
+            t = Gtk.Label(label=titulo); t.get_style_context().add_class("uso-t")
+            d = Gtk.Label(label=desc); d.get_style_context().add_class("uso-d")
+            d.set_line_wrap(True); d.set_max_width_chars(28); d.set_justify(Gtk.Justification.CENTER)
+            for w in (e, t, d):
+                interior.pack_start(w, False, False, 0)
+            r.add(interior)
+            r.set_active(clave == self.uso)
+            r.connect("toggled", self.elige, clave)
+            fila.pack_start(r, False, False, 0)
+        caja.pack_start(fila, False, False, 0)
+        return caja
+
+    def p_resumen(self):
+        caja = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        caja.set_valign(Gtk.Align.CENTER); caja.set_halign(Gtk.Align.CENTER)
+        img = Gtk.Image.new_from_icon_name("redno-zero", Gtk.IconSize.DIALOG); img.set_pixel_size(72)
+        caja.pack_start(img, False, False, 0)
+        for texto, clase in (("PASO 2 DE 2", "paso"), ("Todo listo para instalar", "titulo")):
+            l = Gtk.Label(label=texto); l.get_style_context().add_class(clase)
+            caja.pack_start(l, False, False, 0)
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        panel.get_style_context().add_class("caja")
+        panel.set_size_request(560, -1)
+        self.res_titulo = Gtk.Label(label=""); self.res_titulo.get_style_context().add_class("uso-t")
+        self.res_texto = Gtk.Label(label=""); self.res_texto.get_style_context().add_class("sub")
+        self.res_texto.set_line_wrap(True); self.res_texto.set_max_width_chars(60)
+        nota = Gtk.Label(label="A continuación el asistente te pedirá el idioma, el teclado, el disco y tu usuario.")
+        nota.get_style_context().add_class("nota"); nota.set_line_wrap(True); nota.set_max_width_chars(60)
+        for w in (self.res_titulo, self.res_texto, nota):
+            w.set_halign(Gtk.Align.START); panel.pack_start(w, False, False, 0)
+        caja.pack_start(panel, False, False, 0)
+        return caja
+
+    def elige(self, boton, clave):
+        if boton.get_active():
+            self.uso = clave
+
+    def ir(self, fase):
+        self.fase = fase
+        self.stack.set_visible_child_name(fase)
+        self.atras.set_visible(fase == "resumen")
+        self.cancelar.set_visible(fase == "uso")
+        self.sig.set_label("Continuar" if fase == "uso" else "Iniciar instalación")
+
+    def siguiente(self, _b):
+        if self.fase == "uso":
+            for clave, _e, titulo, _d, res in USOS:
+                if clave == self.uso:
+                    self.res_titulo.set_text(titulo)
+                    self.res_texto.set_text(res)
+            self.ir("resumen")
+            return
+        self.iniciar()
+
+    def al_cancelar(self, _b):
+        Gtk.main_quit()
+
+    def iniciar(self):
+        # Se guarda la elección para que el sistema instalado la reciba
+        subprocess.run(["sudo", "-n", "sh", "-c",
+                        "mkdir -p /run/redno && echo %s > /run/redno/uso" % self.uso],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            p = subprocess.Popen(["sudo", "-E", "calamares"])
+        except OSError:
+            p = None
+        self.hide()
+        threading.Thread(target=self.esperar, args=(p,), daemon=True).start()
+
+    def esperar(self, proceso):
+        if proceso is not None:
+            proceso.wait()
+        GLib.idle_add(Gtk.main_quit)
+
+
+if __name__ == "__main__":
+    if not es_live():
+        d = Gtk.MessageDialog(message_type=Gtk.MessageType.INFO, buttons=Gtk.ButtonsType.CLOSE,
+                              text="Redno Zero OS ya está instalado en este equipo.")
+        d.run()
+        sys.exit(0)
+    w = Instalador()
+    w.connect("destroy", Gtk.main_quit)
+    w.show_all()
+    w.ir("uso")
+    Gtk.main()

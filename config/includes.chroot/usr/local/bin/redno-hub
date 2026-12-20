@@ -81,7 +81,7 @@ PERSONALIZAR = [
 SISTEMA = [
     ("Actualizar todo", "Mantén el sistema al día", ["pkexec", "/usr/local/sbin/redno-update"], "tarea"),
     ("Configuración", "Pantalla, sonido, teclado...", ["xfce4-settings-manager"], "abrir"),
-    ("Instalar Redno Zero OS", "Instalar en el disco (solo modo live)", ["sudo", "-E", "calamares"], "abrir"),
+    ("Instalar Redno Zero OS", "Instalar en el disco (solo modo live)", ["redno-instalador"], "abrir"),
 ]
 SECCIONES = [("inicio", "Inicio"), ("juegos", "Juegos"), ("rendimiento", "Rendimiento"),
              ("personalizar", "Personalizar"), ("sistema", "Sistema")]
@@ -287,7 +287,7 @@ class Hub(Gtk.Window):
             t2.get_style_context().add_class("instalar-d")
             caja.pack_start(t1, False, False, 0); caja.pack_start(t2, False, False, 0)
             h.add(caja)
-            h.connect("clicked", lambda _b: self.ejecutar("Instalador", ["sudo", "-E", "calamares"], "abrir"))
+            h.connect("clicked", lambda _b: self.ejecutar("Instalador", ["redno-instalador"], "abrir"))
             c.pack_start(h, False, False, 0)
         c.pack_start(self.etiqueta("TU EQUIPO", "seccion"), False, False, 0)
         g = Gtk.Grid(column_spacing=10, row_spacing=10, column_homogeneous=True)

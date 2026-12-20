@@ -1,19 +1,60 @@
 #!/usr/bin/env python3
-"""Redno Bienvenida: presentación y creación de perfil (primer inicio)."""
+"""Redno Bienvenida: presentación y creación de perfil (primer inicio).
+El contenido cambia según cómo uses el computador: juegos, oficina o casual."""
 import datetime
+import glob
 import json
 import os
 import subprocess
 import sys
+import threading
 import gi
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk, Gdk
+from gi.repository import Gtk, GLib, Gdk
 import cairo
 
 PERFIL = os.path.expanduser("~/.config/redno/perfil.json")
 FACE = os.path.expanduser("~/.face")
 COLORES = [(0.84, 0.18, 0.21), (0.32, 0.58, 0.89), (0.18, 0.63, 0.43),
            (0.55, 0.35, 0.78), (0.94, 0.55, 0.16), (0.86, 0.31, 0.59)]
+
+USOS = [("juegos", "🎮", "Para juegos", "Steam, Lutris, Wine, Modo juego y Redno Hub."),
+        ("oficina", "💼", "Para oficina", "Documentos, hojas de cálculo, presentaciones y PDF."),
+        ("casual", "🏠", "De manera casual", "Internet, videos y música. Simple y ligero.")]
+
+TEXTOS = {
+    "juegos": {
+        "sub": "Hecho para jugar. Fácil de usar.", "titulo": "Todo listo para jugar", "final": "Abrir Redno Hub",
+        "items": [("🎮  Juegos desde el primer minuto", "Steam, Lutris y Wine ya vienen instalados."),
+                  ("🧩  Redno Hub", "Todo con botones: juegos, rendimiento y actualizaciones, sin comandos."),
+                  ("⚡  Modo juego", "Un clic para poner tu PC al máximo mientras juegas."),
+                  ("🌐  Navegador incluido", "Firefox listo para usar.")]},
+    "oficina": {
+        "sub": "Hecho para trabajar. Simple y ordenado.", "titulo": "Listo para trabajar", "final": "Empezar",
+        "items": [("📄  Documentos, hojas y presentaciones", "LibreOffice ya viene instalado."),
+                  ("📑  PDF y archivos", "Abre y organiza tus archivos con un clic."),
+                  ("🌐  Navegador", "Firefox listo para tus tareas."),
+                  ("🖨️  Impresión y red", "Configura impresoras y Wi-Fi desde Redno Configuración.")]},
+    "casual": {
+        "sub": "Simple y tranquilo. Para el día a día.", "titulo": "Simple y tranquilo", "final": "Empezar",
+        "items": [("🌐  Internet", "Firefox listo para navegar."),
+                  ("🎬  Videos y música", "Instala tus apps favoritas desde la Tienda."),
+                  ("🖼️  Fotos y archivos", "Todo ordenado y fácil de encontrar."),
+                  ("🎨  A tu gusto", "Cambia el aspecto en Redno Configuración.")]},
+}
+
+DOCKS = {
+    "juegos": [("redno-hub", "redno-hub.desktop"), ("thunar", "thunar.desktop"), ("firefox-esr", "firefox-esr.desktop"),
+               ("steam", "steam.desktop"), ("lutris", "net.lutris.Lutris.desktop"),
+               ("tienda", "org.gnome.Software.desktop"), ("terminal", "xfce4-terminal.desktop"),
+               ("ajustes", "redno-ajustes.desktop")],
+    "oficina": [("thunar", "thunar.desktop"), ("firefox-esr", "firefox-esr.desktop"),
+                ("writer", "libreoffice-writer.desktop"), ("calc", "libreoffice-calc.desktop"),
+                ("impress", "libreoffice-impress.desktop"), ("tienda", "org.gnome.Software.desktop"),
+                ("ajustes", "redno-ajustes.desktop")],
+    "casual": [("thunar", "thunar.desktop"), ("firefox-esr", "firefox-esr.desktop"),
+               ("tienda", "org.gnome.Software.desktop"), ("ajustes", "redno-ajustes.desktop")],
+}
 
 CSS = b"""
 * { font-family: "Inter", "DejaVu Sans", sans-serif; }
@@ -27,6 +68,11 @@ button.p { background: linear-gradient(135deg, #d62d35, #9e1b22); color: white; 
 button.p:disabled { background: #2a3158; color: #6c78a6; }
 button.s { background: #121a38; color: #cfd8ff; border: 1px solid #243063; border-radius: 14px; padding: 10px 22px; font-size: 14px; }
 button.l { background: none; border: none; color: #8f9cc4; font-size: 12px; }
+radiobutton.uso { background: #121a38; border: 2px solid #1d2a58; border-radius: 16px; padding: 14px; transition: all 200ms ease-in-out; }
+radiobutton.uso:checked { background: #1c2756; border-color: #d62d35; }
+.emoji { font-size: 40px; }
+.uso-t { color: white; font-size: 15px; font-weight: 800; }
+.uso-d { color: #8f9cc4; font-size: 11px; }
 """
 
 
@@ -35,6 +81,17 @@ def es_live():
         return os.path.exists("/run/live/medium") or "boot=live" in open("/proc/cmdline").read()
     except OSError:
         return False
+
+
+def leer_uso():
+    for ruta in ("/etc/redno/uso", "/run/redno/uso"):
+        try:
+            v = open(ruta).read().strip()
+            if v in TEXTOS:
+                return v
+        except OSError:
+            pass
+    return None
 
 
 def iniciales(nombre):
@@ -75,6 +132,35 @@ def abrir_hub():
         pass
 
 
+def aplicar_usuario(uso):
+    """Ajusta el dock y el escritorio del usuario según el tipo de uso."""
+    try:
+        d = os.path.expanduser("~/.config/plank/dock1/launchers")
+        os.makedirs(d, exist_ok=True)
+        for f in glob.glob(d + "/*.dockitem"):
+            os.remove(f)
+        nombres = []
+        for n, desk in DOCKS[uso]:
+            with open("%s/%s.dockitem" % (d, n), "w") as f:
+                f.write("[PlankDockItemPreferences]\nLauncher=file:///usr/share/applications/%s\n" % desk)
+            nombres.append(n + ".dockitem")
+        subprocess.run(["dconf", "write", "/net/launchpad/plank/docks/dock1/dock-items", repr(nombres)],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if uso != "juegos":
+            try:
+                esc = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True).stdout.strip()
+            except OSError:
+                esc = ""
+            for carpeta in {esc, os.path.expanduser("~/Desktop"), os.path.expanduser("~/Escritorio")}:
+                if carpeta:
+                    try:
+                        os.remove(os.path.join(carpeta, "redno-hub.desktop"))
+                    except OSError:
+                        pass
+    except Exception:
+        pass
+
+
 class App(Gtk.Window):
     def __init__(self):
         super().__init__(title="Bienvenido a Redno Zero OS")
@@ -84,19 +170,28 @@ class App(Gtk.Window):
         css = Gtk.CssProvider(); css.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(
             Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.color, self.nombre, self.idx, self.terminado = 0, "", 0, False
+        self.uso = leer_uso()
+        self.necesita_uso = self.uso is None and not es_live()
+        if self.uso is None:
+            self.uso = "juegos"
+        self.color, self.nombre, self.idx, self.terminado, self.hub = 0, "", 0, False, False
 
         raiz = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.add(raiz)
         omitir = Gtk.Button(label="Omitir"); omitir.get_style_context().add_class("l")
-        omitir.set_halign(Gtk.Align.END); omitir.connect("clicked", self.omitir)
+        omitir.set_halign(Gtk.Align.END); omitir.connect("clicked", lambda _b: self.destroy())
         raiz.pack_start(omitir, False, False, 8)
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
         self.stack.set_transition_duration(300)
         raiz.pack_start(self.stack, True, True, 0)
-        for i, p in enumerate((self.p_bienvenida(), self.p_presentacion(), self.p_perfil(), self.p_listo())):
-            self.stack.add_named(p, str(i))
+
+        self.paginas = ["bienvenida"] + (["uso"] if self.necesita_uso else []) + ["presentacion", "perfil", "listo"]
+        self.pb = self.pagina(); self.pp = self.pagina(); self.pl = self.pagina()
+        constructores = {"bienvenida": self.p_bienvenida, "uso": self.p_uso, "presentacion": lambda: self.pp,
+                         "perfil": self.p_perfil, "listo": lambda: self.pl}
+        for nombre in self.paginas:
+            self.stack.add_named(constructores[nombre](), nombre)
 
         barra = Gtk.Box(spacing=12)
         barra.set_margin_start(30); barra.set_margin_end(30); barra.set_margin_bottom(24)
@@ -104,14 +199,21 @@ class App(Gtk.Window):
         self.atras.connect("clicked", lambda _b: self.ir(self.idx - 1))
         self.sig = Gtk.Button(label="Comenzar"); self.sig.get_style_context().add_class("p")
         self.sig.connect("clicked", self.siguiente)
-        self.pasos = Gtk.Label(label="●○○○")
+        self.pasos = Gtk.Label(label="")
         self.pasos.get_style_context().add_class("t2")
         barra.pack_start(self.atras, False, False, 0)
         barra.set_center_widget(self.pasos)
         barra.pack_end(self.sig, False, False, 0)
         raiz.pack_start(barra, False, False, 0)
         self.connect("destroy", self.al_cerrar)
+        self.rellenar()
         self.ir(0)
+
+    # ----- construcción -----
+    def pagina(self):
+        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        c.set_valign(Gtk.Align.CENTER); c.set_halign(Gtk.Align.CENTER)
+        return c
 
     def titulo(self, t, s):
         a = Gtk.Label(label=t); a.get_style_context().add_class("t1")
@@ -119,32 +221,59 @@ class App(Gtk.Window):
         b.set_line_wrap(True); b.set_justify(Gtk.Justification.CENTER)
         return a, b
 
-    def pagina(self):
-        c = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        c.set_valign(Gtk.Align.CENTER); c.set_halign(Gtk.Align.CENTER)
-        return c
+    def limpiar(self, caja):
+        for h in caja.get_children():
+            caja.remove(h)
 
-    def p_bienvenida(self):
-        c = self.pagina()
+    def rellenar(self):
+        """Los textos dependen del tipo de uso elegido."""
+        txt = TEXTOS[self.uso]
+        self.limpiar(self.pb)
         img = Gtk.Image.new_from_icon_name("redno-zero", Gtk.IconSize.DIALOG); img.set_pixel_size(150)
-        t, s = self.titulo("Bienvenido a Redno Zero OS", "Hecho para jugar. Fácil de usar.")
+        t, s = self.titulo("Bienvenido a Redno Zero OS", txt["sub"])
         for w in (img, t, s):
-            c.pack_start(w, False, False, 0)
-        return c
-
-    def p_presentacion(self):
-        c = self.pagina()
-        t, s = self.titulo("Todo listo para jugar", "Así es Redno Zero OS")
-        c.pack_start(t, False, False, 0); c.pack_start(s, False, False, 8)
-        for tit, des in (("🎮  Juegos desde el primer minuto", "Steam, Lutris y Wine ya vienen instalados."),
-                         ("🧩  Redno Hub", "Todo con botones: juegos, rendimiento y actualizaciones, sin comandos."),
-                         ("⚡  Modo juego", "Un clic para poner tu PC al máximo mientras juegas."),
-                         ("🌐  Navegador incluido", "Firefox listo para usar.")):
+            self.pb.pack_start(w, False, False, 0)
+        self.limpiar(self.pp)
+        t, s = self.titulo(txt["titulo"], "Así es Redno Zero OS")
+        self.pp.pack_start(t, False, False, 0); self.pp.pack_start(s, False, False, 8)
+        for tit, des in txt["items"]:
             f = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             a = Gtk.Label(label=tit, xalign=0); a.get_style_context().add_class("fila")
             b = Gtk.Label(label=des, xalign=0); b.get_style_context().add_class("fila-d")
             f.pack_start(a, False, False, 0); f.pack_start(b, False, False, 0)
-            c.pack_start(f, False, False, 6)
+            self.pp.pack_start(f, False, False, 6)
+        self.limpiar(self.pl)
+        self.t_listo, self.s_listo = self.titulo("¡Listo!", "Tu perfil está creado. Ya puedes empezar.")
+        self.pl.pack_start(self.t_listo, False, False, 0); self.pl.pack_start(self.s_listo, False, False, 0)
+        for caja in (self.pb, self.pp, self.pl):
+            caja.show_all()
+
+    def p_bienvenida(self):
+        return self.pb
+
+    def p_uso(self):
+        c = self.pagina()
+        t, s = self.titulo("¿Cómo deseas usar el computador?", "Elige una opción. Ajustamos el sistema para ti.")
+        c.pack_start(t, False, False, 0); c.pack_start(s, False, False, 0)
+        fila = Gtk.Box(spacing=14); fila.set_halign(Gtk.Align.CENTER); fila.set_margin_top(10)
+        primero = None
+        for clave, emoji, titulo, desc in USOS:
+            r = Gtk.RadioButton.new_from_widget(primero) if primero else Gtk.RadioButton()
+            if primero is None:
+                primero = r
+            r.set_mode(False); r.get_style_context().add_class("uso"); r.set_size_request(200, -1)
+            interior = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            e = Gtk.Label(label=emoji); e.get_style_context().add_class("emoji")
+            tt = Gtk.Label(label=titulo); tt.get_style_context().add_class("uso-t")
+            d = Gtk.Label(label=desc); d.get_style_context().add_class("uso-d")
+            d.set_line_wrap(True); d.set_max_width_chars(22); d.set_justify(Gtk.Justification.CENTER)
+            for w in (e, tt, d):
+                interior.pack_start(w, False, False, 0)
+            r.add(interior)
+            r.set_active(clave == self.uso)
+            r.connect("toggled", self.elige_uso, clave)
+            fila.pack_start(r, False, False, 0)
+        c.pack_start(fila, False, False, 0)
         return c
 
     def p_perfil(self):
@@ -167,55 +296,75 @@ class App(Gtk.Window):
             p.load_from_data(("button{background:rgb(%d,%d,%d);border-radius:22px;border:none;}"
                               % tuple(int(x * 255) for x in col)).encode())
             b.get_style_context().add_provider(p, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-            b.connect("clicked", self.elige, i)
+            b.connect("clicked", self.elige_color, i)
             fila.pack_start(b, False, False, 0)
         c.pack_start(fila, False, False, 4)
         return c
 
-    def p_listo(self):
-        c = self.pagina()
-        self.t_listo, self.s_listo = self.titulo("¡Listo!", "Tu perfil está creado. Ya puedes empezar a jugar.")
-        c.pack_start(self.t_listo, False, False, 0); c.pack_start(self.s_listo, False, False, 0)
-        return c
+    # ----- eventos -----
+    def elige_uso(self, boton, clave):
+        if boton.get_active():
+            self.uso = clave
 
     def cambia_nombre(self, e):
         self.nombre = e.get_text().strip()
         self.area.queue_draw()
-        self.sig.set_sensitive(bool(self.nombre) if self.idx == 2 else True)
+        self.sig.set_sensitive(bool(self.nombre) if self.paginas[self.idx] == "perfil" else True)
 
-    def elige(self, _b, i):
+    def elige_color(self, _b, i):
         self.color = i
         self.area.queue_draw()
 
     def ir(self, i):
-        self.idx = max(0, min(3, i))
-        self.stack.set_visible_child_name(str(self.idx))
-        self.atras.set_visible(0 < self.idx < 3)
-        self.pasos.set_text("".join("●" if k == self.idx else "○" for k in range(4)))
-        self.sig.set_label(("Comenzar", "Siguiente", "Crear perfil", "Abrir Redno Hub")[self.idx])
-        self.sig.set_sensitive(bool(self.nombre) if self.idx == 2 else True)
+        self.idx = max(0, min(len(self.paginas) - 1, i))
+        nombre = self.paginas[self.idx]
+        self.stack.set_visible_child_name(nombre)
+        self.atras.set_visible(0 < self.idx < len(self.paginas) - 1)
+        self.pasos.set_text("".join("●" if k == self.idx else "○" for k in range(len(self.paginas))))
+        etiquetas = {"bienvenida": "Comenzar", "uso": "Continuar", "presentacion": "Siguiente",
+                     "perfil": "Crear perfil", "listo": TEXTOS[self.uso]["final"]}
+        self.sig.set_label(etiquetas[nombre])
+        self.sig.set_sensitive(bool(self.nombre) if nombre == "perfil" else True)
 
     def siguiente(self, *_a):
-        if self.idx == 2:
+        nombre = self.paginas[self.idx]
+        if nombre == "uso":
+            self.sig.set_sensitive(False); self.sig.set_label("Aplicando…")
+            threading.Thread(target=self.aplicar_sistema, daemon=True).start()
+        elif nombre == "perfil":
             if not self.nombre:
                 return
             guardar(self.nombre, self.color)
             self.terminado = True
             self.t_listo.set_text("¡Listo, %s!" % self.nombre)
-            self.ir(3)
-        elif self.idx == 3:
-            abrir_hub(); self.hub = True
+            self.ir(self.idx + 1)
+        elif nombre == "listo":
+            if not es_live():
+                aplicar_usuario(self.uso)
+            if self.uso == "juegos":
+                abrir_hub(); self.hub = True
             self.destroy()
         else:
             self.ir(self.idx + 1)
 
-    def omitir(self, _b):
-        self.destroy()
+    def aplicar_sistema(self):
+        """Pide permiso de administrador y deja el sistema según el uso elegido."""
+        r = subprocess.run(["pkexec", "/usr/local/sbin/redno-aplicar-perfil", self.uso],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        GLib.idle_add(self.tras_aplicar, r.returncode == 0)
+
+    def tras_aplicar(self, ok):
+        if ok:
+            self.rellenar()
+            self.ir(self.idx + 1)
+        else:
+            self.ir(self.idx)
+        return False
 
     def al_cerrar(self, _w):
         if not self.terminado:
             guardar("", 0, omitido=True)
-        if es_live() and not getattr(self, "hub", False):
+        if es_live() and not self.hub:
             abrir_hub()
         Gtk.main_quit()
 
