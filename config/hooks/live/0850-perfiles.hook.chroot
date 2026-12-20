@@ -1,0 +1,138 @@
+#!/bin/sh
+# Perfiles de uso (juegos / oficina / casual) e instalador de pantalla completa.
+set -e
+
+# --- Programas del sistema ---
+mkdir -p "$(dirname /usr/local/sbin/redno-aplicar-perfil)"
+cat > /usr/local/sbin/redno-aplicar-perfil <<'REDNO_W_1_EOF'
+#!/bin/sh
+# Uso: redno-aplicar-perfil [juegos|oficina|casual]
+# Sin argumento: aplica el perfil guardado en /etc/redno/uso (lo hace el servicio del primer arranque).
+MARCA=/var/lib/redno/perfil-aplicado
+mkdir -p /etc/redno /var/lib/redno
+if [ -n "$1" ]; then
+  USO="$1"
+  echo "$USO" > /etc/redno/uso
+else
+  USO=$(cat /etc/redno/uso 2>/dev/null)
+  [ -f "$MARCA" ] && exit 0
+fi
+case "$USO" in juegos|oficina|casual) ;; *) exit 0 ;; esac
+if [ "$USO" != "juegos" ]; then
+  # Sin Redno Hub y sin programas de juegos
+  rm -f /usr/local/bin/redno-hub /usr/share/applications/redno-hub.desktop
+  PAQ=$(dpkg-query -W -f='${Package}:${Architecture} ${Status}\n' 'steam*' 'lutris' 'winetricks' 'wine*' \
+        'libwine*' 'gamemode*' 'libgamemode*' 'mangohud*' 'jstest-gtk' 'joystick' 2>/dev/null \
+        | awk '/install ok installed/{print $1}')
+  if [ -n "$PAQ" ]; then
+    DEBIAN_FRONTEND=noninteractive apt-get purge -y $PAQ >/dev/null 2>&1
+    DEBIAN_FRONTEND=noninteractive apt-get autoremove -y >/dev/null 2>&1
+  fi
+fi
+echo "$USO" > "$MARCA"
+exit 0
+REDNO_W_1_EOF
+chmod 755 /usr/local/sbin/redno-aplicar-perfil
+
+mkdir -p "$(dirname /etc/systemd/system/redno-perfil.service)"
+cat > /etc/systemd/system/redno-perfil.service <<'REDNO_W_2_EOF'
+[Unit]
+Description=Aplicar el tipo de uso elegido en la instalación de Redno
+ConditionKernelCommandLine=!boot=live
+ConditionPathExists=/etc/redno/uso
+ConditionPathExists=!/var/lib/redno/perfil-aplicado
+After=local-fs.target
+Before=display-manager.service lightdm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/redno-aplicar-perfil
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target
+REDNO_W_2_EOF
+
+systemctl enable redno-perfil.service || true
+
+mkdir -p "$(dirname /usr/local/bin/redno-escritorio)"
+cat > /usr/local/bin/redno-escritorio <<'REDNO_W_3_EOF'
+#!/bin/sh
+# Pone en el escritorio los accesos de Redno según el tipo de uso y los marca como confiables.
+# "Instalar" solo existe en la sesión live; Redno Hub solo en el perfil de juegos.
+D="$(xdg-user-dir DESKTOP 2>/dev/null)"
+[ -n "$D" ] || D="$HOME/Desktop"
+mkdir -p "$D"
+USO=$(cat /etc/redno/uso 2>/dev/null || cat /run/redno/uso 2>/dev/null)
+[ -n "$USO" ] || USO=juegos
+LISTA="redno-ajustes"
+[ "$USO" = "juegos" ] && LISTA="redno-hub $LISTA"
+if grep -q "boot=live" /proc/cmdline 2>/dev/null; then
+  LISTA="$LISTA redno-install"
+else
+  rm -f "$D/redno-install.desktop" "$D/instalar-redno.desktop"
+fi
+[ "$USO" = "juegos" ] || rm -f "$D/redno-hub.desktop"
+for n in $LISTA; do
+  src="/usr/share/applications/$n.desktop"
+  dst="$D/$n.desktop"
+  [ -f "$src" ] || continue
+  [ -f "$dst" ] || cp "$src" "$dst"
+  sed -i '/^NoDisplay=/d' "$dst"
+  chmod +x "$dst"
+  gio set -t string "$dst" metadata::xfce-exe-checksum "$(sha256sum "$dst" | cut -d' ' -f1)" 2>/dev/null || true
+done
+REDNO_W_3_EOF
+chmod 755 /usr/local/bin/redno-escritorio
+
+mkdir -p "$(dirname /usr/local/sbin/redno-live-desktop)"
+cat > /usr/local/sbin/redno-live-desktop <<'REDNO_W_4_EOF'
+#!/bin/sh
+# Solo en la sesión live: nombre completo del usuario y tipo de uso por defecto.
+U=$(tr ' ' '\n' < /proc/cmdline | sed -n 's/^username=//p;s/^live-config.username=//p' | head -1)
+[ -n "$U" ] || U=redno
+mkdir -p /run/redno
+[ -f /run/redno/uso ] || echo juegos > /run/redno/uso
+chmod 755 /run/redno; chmod 644 /run/redno/uso
+id "$U" >/dev/null 2>&1 || exit 0
+usermod -c "Redno" "$U" 2>/dev/null || chfn -f "Redno" "$U" 2>/dev/null || true
+REDNO_W_4_EOF
+chmod 755 /usr/local/sbin/redno-live-desktop
+
+chmod 755 /usr/local/bin/redno-instalador /usr/local/bin/redno-welcome 2>/dev/null || true
+
+# --- El acceso "Instalar" abre el instalador de Redno (pantalla completa) ---
+sed -i 's|^Exec=.*|Exec=/usr/local/bin/redno-instalador|' /usr/share/applications/redno-install.desktop
+
+# --- Asistente Calamares: pantalla completa, estilo propio y paso del tipo de uso al sistema instalado ---
+sed -i 's/^windowExpanding:.*/windowExpanding: fullscreen/' /etc/calamares/branding/redno/branding.desc
+
+mkdir -p "$(dirname /etc/calamares/branding/redno/stylesheet.qss)"
+cat > /etc/calamares/branding/redno/stylesheet.qss <<'REDNO_W_5_EOF'
+/* Estilo de Redno para el asistente de instalación (botones y campos redondeados) */
+QPushButton { border-radius: 9px; padding: 7px 20px; background: #e9ecf5; border: 1px solid #c7cde0; }
+QPushButton:hover { background: #dfe4f3; border-color: #d62d35; }
+QPushButton:default { background: #d62d35; color: white; border: none; }
+QLineEdit, QComboBox { border-radius: 8px; padding: 5px 8px; border: 1px solid #c7cde0; }
+QProgressBar { border-radius: 6px; }
+QProgressBar::chunk { background: #d62d35; border-radius: 6px; }
+REDNO_W_5_EOF
+
+mkdir -p "$(dirname /etc/calamares/modules/preservefiles.conf)"
+cat > /etc/calamares/modules/preservefiles.conf <<'REDNO_W_6_EOF'
+---
+files:
+    - from: /run/redno/uso
+      dest: /etc/redno/uso
+      perm: root:root,0644
+      optional: true
+REDNO_W_6_EOF
+
+S=/etc/calamares/settings.conf
+M=$(find /usr/lib -type d -name preservefiles -path '*calamares*' 2>/dev/null | head -1)
+if [ -f "$S" ] && [ -n "$M" ] && ! grep -q preservefiles "$S"; then
+  sed -i 's/^\([[:space:]]*\)- umount[[:space:]]*$/\1- preservefiles\n\1- umount/' "$S"
+fi
+if grep -q preservefiles "$S" 2>/dev/null; then echo "Calamares: tipo de uso se copiará al sistema instalado."; else echo "AVISO: no se pudo activar preservefiles; el tipo de uso se preguntará en el primer inicio."; fi
+chmod -R a+rX /etc/calamares 2>/dev/null || true
+echo "Perfiles listos."
