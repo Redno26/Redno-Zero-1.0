@@ -23,7 +23,7 @@ destino() {
   case "$1" in
     *.list.chroot) echo "$RAIZ/config/package-lists/$1" ;;
     *.hook.chroot) echo "$RAIZ/config/hooks/live/$1" ;;
-    redno-hub|redno-ajustes|redno-welcome) echo "$RAIZ/config/includes.chroot/usr/local/bin/$1" ;;
+    redno-hub|redno-ajustes|redno-welcome|redno-instalador) echo "$RAIZ/config/includes.chroot/usr/local/bin/$1" ;;
     generar-marca.py) echo "$RAIZ/tools/$1" ;;
     banner.jpg|logo-1x1.jpg|fondo.jpg|configuracion.png|hub.png) echo "$RAIZ/branding/$1" ;;
   esac
@@ -70,13 +70,13 @@ ordenar_repo() {
   # Aviso de lo que falte
   local falta=0 x
   for x in 0050-esenciales 0100-steam 0200-flatpak 0250-sin-debian 0300-redno 0400-desktop 0500-plymouth \
-           0600-sin-contrasena 0700-pulido 0800-dock-y-barra 0900-verificar; do
+           0600-sin-contrasena 0700-pulido 0800-dock-y-barra 0850-perfiles 0900-verificar; do
     [ -f "$RAIZ/config/hooks/live/$x.hook.chroot" ] || { echo "   FALTA hook: $x.hook.chroot"; falta=1; }
   done
-  for x in redno perfil live-extra dock instalador; do
+  for x in redno perfil live-extra dock instalador office; do
     [ -f "$RAIZ/config/package-lists/$x.list.chroot" ] || { echo "   FALTA lista: $x.list.chroot"; falta=1; }
   done
-  for x in redno-hub redno-ajustes redno-welcome; do
+  for x in redno-hub redno-ajustes redno-welcome redno-instalador; do
     [ -f "$RAIZ/config/includes.chroot/usr/local/bin/$x" ] || { echo "   FALTA programa: $x"; falta=1; }
   done
   for x in tools/generar-marca.py branding/banner.jpg branding/logo-1x1.jpg; do
